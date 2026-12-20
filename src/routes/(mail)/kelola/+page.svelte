@@ -140,17 +140,17 @@
 					<div class="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_96px_144px] items-center gap-4 border-b border-zinc-100 px-4 py-2 text-xs text-zinc-500 md:grid"><span>Akun</span><span>Penyimpanan</span><span>Status</span><span class="text-right">Aksi</span></div>
 					<ul>
 						{#each shown as u (u.email)}
-							<li class="relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-b border-zinc-100 px-4 py-2.5 hover:bg-[#f5f8fd] md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_96px_144px] md:gap-x-4 {openEmail === u.email ? 'bg-accent-soft/40' : ''}">
+							<li class="relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 border-b border-zinc-100 px-4 py-4 md:gap-y-1 md:py-2.5 hover:bg-[#f5f8fd] md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_96px_144px] md:gap-x-4 {openEmail === u.email ? 'bg-accent-soft/40' : ''}">
 								<button type="button" class="flex min-w-0 items-center gap-3 text-left" onclick={() => { openEmail = u.email; section = 'profil'; }} aria-label="Buka detail {u.email}">
 									<span class="grid size-9 shrink-0 place-items-center rounded-full text-sm text-white {u.active ? 'bg-accent' : 'bg-zinc-400'}">{(u.name || u.email)[0].toUpperCase()}</span>
 									<span class="min-w-0"><span class="flex items-center gap-1.5 text-sm font-medium"><span class="truncate">{u.name || u.email.split('@')[0]}</span>{#if u.isAdmin}<span class="rounded bg-accent-soft px-1.5 py-px text-[10px] font-medium text-accent">Admin</span>{/if}</span><span class="block truncate text-xs text-zinc-500">{u.email}</span></span>
 								</button>
-								<div class="col-span-2 col-start-1 row-start-2 mt-1 min-w-0 self-center md:mt-0 md:col-span-1 md:col-start-2 md:row-start-1">
+								<div class="col-span-2 col-start-1 row-start-2 min-w-0 self-center md:col-span-1 md:col-start-2 md:row-start-1">
 									<div class="h-1.5 overflow-hidden rounded-full bg-zinc-200"><div class="h-full rounded-full {pct(u) >= 90 ? 'bg-red-600' : 'bg-accent'}" style="width: {u.quota ? pct(u) : 3}%"></div></div>
 									<p class="mt-1 truncate text-xs text-zinc-500">{fmtBytes(u.used)} {u.quota ? `dari ${fmtBytes(u.quota)} (${pct(u)}%)` : '- Tanpa batas'}</p>
 								</div>
-								<span class="col-span-2 col-start-2 row-start-1 justify-self-end md:col-span-1 rounded-full px-2.5 py-0.5 text-xs font-medium md:col-start-3 md:justify-self-start {u.active ? 'bg-emerald-50 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}">{u.active ? 'Aktif' : 'Nonaktif'}</span>
-								<div class="col-start-3 row-start-2 -mr-2 flex items-center justify-self-end md:col-start-4 md:row-start-1 md:mr-0">
+								<span class="col-start-2 row-start-1 justify-self-end rounded-full px-2.5 py-0.5 text-xs font-medium md:col-start-3 md:justify-self-start {u.active ? 'bg-emerald-50 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}">{u.active ? 'Aktif' : 'Nonaktif'}</span>
+								<div class="col-span-2 col-start-1 row-start-3 -mx-1 flex items-center justify-end gap-1 border-t border-zinc-100 pt-2 md:col-span-1 md:col-start-4 md:row-start-1 md:mx-0 md:gap-0 md:border-0 md:pt-0">
 									<button type="button" class="grid size-9 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70" aria-label="Buka detail {u.email}" title="Buka detail" onclick={() => { openEmail = u.email; section = 'profil'; }}><Icon name="edit" class="size-4" /></button>
 									{#if !u.isAdmin && u.email !== data.me}
 										<button type="button" class="grid size-9 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70" aria-label="Reset password {u.email}" title="Reset password" onclick={() => openAction('reset', u)}><Icon name="key" class="size-4" /></button>
