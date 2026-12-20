@@ -44,6 +44,7 @@ beforeEach(() => {
 			const e = decodeURIComponent(m[1]);
 			if (method === 'GET') return db[e] ? { status: 200, body: db[e] } : { status: 404, body: null };
 			if (method === 'PATCH') { Object.assign(db[e], body); return { status: 200, body: null }; }
+			if (method === 'DELETE') { if (!db[e]) return { status: 404, body: null }; delete db[e]; return { status: 200, body: null }; }
 		}
 		if (method === 'POST' && path === '/user') {
 			const b = body as { email: string };
@@ -85,6 +86,14 @@ describe('create', () => {
 		expect(r.ok).toContain('siti@example.com');
 		expect(db['siti@example.com']).toBeTruthy();
 		expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ email: 'siti@example.com', quota_bytes: 2 * 1024 ** 3 });
+	});
+	it('returns a one-time invite with link, address and password', async () => {
+		const r = (await adminActions.tambah(ev(true, f))) as { invite: { email: string; password: string; link: string; name: string } };
+		expect(r.invite).toEqual({ email: 'siti@example.com', name: 'Siti', password: 'rahasia-panjang', link: 'x' });
+	});
+	it('failed create returns no invite', async () => {
+		const r = (await adminActions.tambah(ev(true, { ...f, alamat: 'budi' }))) as { data: Record<string, unknown> };
+		expect(r.data.invite).toBeUndefined();
 	});
 	it('existing / short / mismatch / bad address', async () => {
 		const data = async (form: Record<string, string>) => ((await adminActions.tambah(ev(true, form))) as { data: { error: string } }).data.error;
@@ -309,5 +318,42 @@ describe('admin rights', () => {
 		db['budi@example.com'].enabled = false;
 		expect(await status(adminActions.jadikanAdmin(ev(true, { email: 'budi@example.com', yakin: 'budi@example.com' })))).toBe(400);
 		expect(db['budi@example.com'].global_admin).toBe(false);
+	});
+});
+
+describe('delete account', () => {
+	it('deletes after typed confirmation and kills sessions', async () => {
+		const sid = sess.createSession('budi@example.com', 'p', false);
+		const r = (await adminActions.hapus(ev(true, { email: 'budi@example.com', konfirmasi: ' Budi@Example.com ' }))) as { ok: string };
+		expect(r.ok).toContain('dihapus');
+		expect(db['budi@example.com']).toBeUndefined();
+		expect(sess.getSession(sid)).toBeNull();
+	});
+	it('wrong or empty confirmation deletes nothing', async () => {
+		for (const konfirmasi of ['', 'budi', 'boss@example.com']) {
+			const r = (await adminActions.hapus(ev(true, { email: 'budi@example.com', konfirmasi }))) as { status: number; data: { error: string } };
+			expect(r.status).toBe(400);
+		}
+		expect(db['budi@example.com']).toBeTruthy();
+		expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+	});
+	it('cannot delete self, another admin, other domain or a missing account', async () => {
+		for (const email of ['admin@example.com', 'boss@example.com']) expect(await status(adminActions.hapus(ev(true, { email, konfirmasi: email })))).toBe(403);
+		expect(await status(adminActions.hapus(ev(true, { email: 'x@other.com', konfirmasi: 'x@other.com' })))).toBe(400);
+		expect(await status(adminActions.hapus(ev(true, { email: 'nobody@example.com', konfirmasi: 'nobody@example.com' })))).toBe(404);
+		expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+	});
+	it('non-admin gets 404 and nothing is deleted', async () => {
+		expect(await status(adminActions.hapus(ev(false, { email: 'budi@example.com', konfirmasi: 'budi@example.com' }, 'budi@example.com')))).toBe(404);
+		expect(db['budi@example.com']).toBeTruthy();
+	});
+	it('second delete of the same account is a clean 404', async () => {
+		await adminActions.hapus(ev(true, { email: 'budi@example.com', konfirmasi: 'budi@example.com' }));
+		expect(await status(adminActions.hapus(ev(true, { email: 'budi@example.com', konfirmasi: 'budi@example.com' })))).toBe(404);
+	});
+	it('API down -> Sedang tidak tersedia, nothing deleted', async () => {
+		down = true;
+		const r = (await adminActions.hapus(ev(true, { email: 'budi@example.com', konfirmasi: 'budi@example.com' }))) as { data: { error: string } };
+		expect(r.data.error).toBe('Sedang tidak tersedia');
 	});
 });

@@ -17,7 +17,6 @@
 	let editAlias = $state<string | null>(null);
 	let openEmail = $state<string | null>(null);
 	let section = $state<'profil' | 'keamanan' | 'penerusan' | 'balasan' | 'spam'>('profil');
-	let menu = $state<string | null>(null);
 
 	const shown = $derived(
 		data.users.filter((u) => (filter === 'semua' || (filter === 'aktif') === u.active) && (!acct.q || `${u.name} ${u.email}`.toLowerCase().includes(acct.q.toLowerCase())))
@@ -28,9 +27,60 @@
 	const card = 'rounded-2xl border border-zinc-200 bg-white';
 	const mine = (n: string) => (form && (form as { form?: string }).form === n && (form as { email?: string }).email === openEmail ? (form as { ok?: string; error?: string }) : null);
 	const maxUsed = $derived(Math.max(1, ...data.users.map((u) => u.used)));
+	type Invite = { email: string; name: string; password: string; link: string };
+	let invite = $state<Invite | null>(null);
+	let copied = $state(false);
 	$effect(() => {
-		if (form?.ok && (form as { form?: string }).form === 'tambah-ok') adding = false;
+		const inv = (form as { invite?: Invite } | null)?.invite;
+		if (form?.ok && inv) {
+			adding = false;
+			invite = inv;
+			copied = false;
+		}
 	});
+	const inviteText = (i: Invite) =>
+		`Halo${i.name ? ' ' + i.name : ''}, akun email kamu sudah dibuat.\n\n` +
+		`Link: ${i.link}\nEmail: ${i.email}\nPassword: ${i.password}\n\n` +
+		`Cara masuk:\n1. Buka link di atas. Pertama kali akan muncul panduan sesuai perangkatmu.\n` +
+		`2. Ikuti panduannya: pasang aplikasi Tailscale lalu masuk dengan email dan password di atas.\n` +
+		`3. Buka link di atas lagi, lalu masuk ke Lettero dengan email dan password yang sama.\n\n` +
+		`Setelah masuk, ganti password di menu Pengaturan.`;
+	async function copyInvite() {
+		if (!invite) return;
+		try {
+			await navigator.clipboard.writeText(inviteText(invite));
+			copied = true;
+		} catch {
+			copied = false;
+		}
+	}
+	async function shareInvite() {
+		if (!invite) return;
+		try {
+			await navigator.share({ text: inviteText(invite) });
+		} catch {
+			/* cancelled */
+		}
+	}
+	type Kind = 'reset' | 'nonaktifkan' | 'aktifkan' | 'hapus';
+	let action = $state<{ kind: Kind; email: string } | null>(null);
+	let busy = $state(false);
+	const openAction = (kind: Kind, u: U) => (action = { kind, email: u.email });
+	// Error from the server for the open modal (server tags errors with form + email).
+	const actionError = $derived.by(() => {
+		const f = form as { error?: string; form?: string; email?: string } | null;
+		if (!action || !f?.error) return null;
+		const tag = { reset: 'reset', nonaktifkan: 'status', aktifkan: 'aktifkan', hapus: 'hapus' }[action.kind];
+		return f.email === action.email && (f.form === tag || !f.form) ? f.error : null;
+	});
+	const actionInfo: Record<Kind, { title: string; button: string; tone: string }> = {
+		reset: { title: 'Reset password', button: 'Simpan', tone: 'bg-accent text-white' },
+		nonaktifkan: { title: 'Nonaktifkan akun', button: 'Nonaktifkan', tone: 'bg-amber-600 text-white hover:bg-amber-700' },
+		aktifkan: { title: 'Aktifkan akun', button: 'Aktifkan', tone: 'bg-accent text-white' },
+		hapus: { title: 'Hapus akun', button: 'Hapus', tone: 'bg-red-700 text-white hover:bg-red-800' }
+	};
+	const info = $derived(action ? actionInfo[action.kind] : actionInfo.reset);
+	const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
 	$effect(() => {
 		// close add dialogs after a successful create
 		if (form && 'ok' in form && form.ok && !(form as { form?: string }).form) {
@@ -54,7 +104,7 @@
 </script>
 
 <svelte:head><title>Kelola akun - Lettero</title></svelte:head>
-<svelte:window onclick={() => (menu = null)} onkeydown={(e) => { if (e.key === 'Escape') { openEmail = null; adding = false; } }} />
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') { openEmail = null; adding = false; invite = null; action = null; } }} />
 
 <div class="flex h-full min-h-0 flex-col overflow-y-auto bg-[#fafbfd]">
 	<div class="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-zinc-100 bg-white px-4 py-2 md:px-6">
@@ -95,10 +145,10 @@
 							{/each}
 						</div>
 					</div>
-					<div class="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_96px_48px] items-center gap-4 border-b border-zinc-100 px-4 py-2 text-xs text-zinc-500 md:grid"><span>Akun</span><span>Penyimpanan</span><span>Status</span><span></span></div>
+					<div class="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_96px_144px] items-center gap-4 border-b border-zinc-100 px-4 py-2 text-xs text-zinc-500 md:grid"><span>Akun</span><span>Penyimpanan</span><span>Status</span><span class="text-right">Aksi</span></div>
 					<ul>
 						{#each shown as u (u.email)}
-							<li class="relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-b border-zinc-100 px-4 py-2.5 hover:bg-[#f5f8fd] md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_96px_48px] md:gap-x-4 {openEmail === u.email ? 'bg-accent-soft/40' : ''}">
+							<li class="relative grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-b border-zinc-100 px-4 py-2.5 hover:bg-[#f5f8fd] md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_96px_144px] md:gap-x-4 {openEmail === u.email ? 'bg-accent-soft/40' : ''}">
 								<button type="button" class="flex min-w-0 items-center gap-3 text-left" onclick={() => { openEmail = u.email; section = 'profil'; }} aria-label="Buka detail {u.email}">
 									<span class="grid size-9 shrink-0 place-items-center rounded-full text-sm text-white {u.active ? 'bg-accent' : 'bg-zinc-400'}">{(u.name || u.email)[0].toUpperCase()}</span>
 									<span class="min-w-0"><span class="flex items-center gap-1.5 text-sm font-medium"><span class="truncate">{u.name || u.email.split('@')[0]}</span>{#if u.isAdmin}<span class="rounded bg-accent-soft px-1.5 py-px text-[10px] font-medium text-accent">Admin</span>{/if}</span><span class="block truncate text-xs text-zinc-500">{u.email}</span></span>
@@ -108,20 +158,16 @@
 									<p class="mt-1 truncate text-xs text-zinc-500">{fmtBytes(u.used)} {u.quota ? `dari ${fmtBytes(u.quota)} (${pct(u)}%)` : '- Tanpa batas'}</p>
 								</div>
 								<span class="col-start-2 row-start-1 justify-self-end rounded-full px-2.5 py-0.5 text-xs font-medium md:col-start-3 md:justify-self-start {u.active ? 'bg-emerald-50 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}">{u.active ? 'Aktif' : 'Nonaktif'}</span>
-								<div class="relative col-start-3 row-start-1 justify-self-end md:col-start-4">
-									<button type="button" class="grid size-9 place-items-center rounded-full hover:bg-zinc-200/70" aria-label="Menu {u.email}" title="Menu" onclick={(e) => { e.stopPropagation(); menu = menu === u.email ? null : u.email; }}><Icon name="more" class="size-5" /></button>
-									{#if menu === u.email}
-										<div class="absolute top-9 right-0 z-30 w-48 rounded-lg bg-white py-1 shadow-[0_4px_16px_rgba(0,0,0,.2)]" role="menu" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
-											<button type="button" class="flex h-9 w-full items-center px-4 text-sm hover:bg-zinc-100" onclick={() => { openEmail = u.email; section = 'profil'; menu = null; }}>Buka detail</button>
-											{#if !u.isAdmin && u.email !== data.me}
-												<button type="button" class="flex h-9 w-full items-center px-4 text-sm hover:bg-zinc-100" onclick={() => { openEmail = u.email; section = 'keamanan'; menu = null; }}>Reset password</button>
-												{#if u.active}
-													<form method="POST" action="?/nonaktifkan" use:enhance onsubmit={(e) => { if (!swal(`Nonaktifkan ${u.email}? Ia tidak bisa masuk, tapi email tetap diterima.`)) e.preventDefault(); }}><input type="hidden" name="email" value={u.email} /><button class="flex h-9 w-full items-center px-4 text-sm text-red-700 hover:bg-red-50">Nonaktifkan</button></form>
-												{:else}
-													<button type="button" class="flex h-9 w-full items-center px-4 text-sm text-accent hover:bg-zinc-100" onclick={() => { openEmail = u.email; section = 'keamanan'; menu = null; }}>Aktifkan lagi</button>
-												{/if}
-											{/if}
-										</div>
+								<div class="col-start-3 row-start-1 flex items-center justify-self-end md:col-start-4">
+									<button type="button" class="grid size-9 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70" aria-label="Buka detail {u.email}" title="Buka detail" onclick={() => { openEmail = u.email; section = 'profil'; }}><Icon name="edit" class="size-4" /></button>
+									{#if !u.isAdmin && u.email !== data.me}
+										<button type="button" class="grid size-9 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70" aria-label="Reset password {u.email}" title="Reset password" onclick={() => openAction('reset', u)}><Icon name="key" class="size-4" /></button>
+										{#if u.active}
+											<button type="button" class="grid size-9 place-items-center rounded-full text-amber-700 hover:bg-amber-500/15" aria-label="Nonaktifkan {u.email}" title="Nonaktifkan" onclick={() => openAction('nonaktifkan', u)}><Icon name="shield" class="size-4" /></button>
+										{:else}
+											<button type="button" class="grid size-9 place-items-center rounded-full text-accent hover:bg-accent/15" aria-label="Aktifkan lagi {u.email}" title="Aktifkan lagi" onclick={() => openAction('aktifkan', u)}><Icon name="check" class="size-4" /></button>
+										{/if}
+										<button type="button" class="grid size-9 place-items-center rounded-full text-red-700 hover:bg-red-500/15" aria-label="Hapus {u.email}" title="Hapus akun" onclick={() => openAction('hapus', u)}><Icon name="sampah" class="size-4" /></button>
 									{/if}
 								</div>
 							</li>
@@ -227,9 +273,70 @@
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Alamat email</span><span class="flex items-center gap-2"><input name="alamat" required value={form?.values?.alamat ?? ''} autocapitalize="none" placeholder="budi" class={input} /><span class="shrink-0 text-zinc-500">@{data.domain}</span></span></label>
 			<PasswordPair {input} />
 			<div class="sm:col-span-2"><QuotaSlider mb={form?.values?.kuota} unlimited={form?.values?.tanpaBatas} /></div>
-			<label class="flex items-start gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 sm:col-span-2"><input name="admin" type="checkbox" class="mt-0.5 size-4 accent-[#0b57d0]" /><span><span class="font-medium">Jadikan admin</span><span class="block text-xs">Admin bisa menambah, mengubah dan menonaktifkan email lain. Berikan hanya ke orang yang Anda percaya.</span></span></label>
+			<label class="flex items-start gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 sm:col-span-2"><input name="admin" type="checkbox" class="mt-0.5 size-4 accent-[#0b57d0]" /><span><span class="font-medium">Jadikan admin</span><span class="block text-xs">Bisa mengelola semua akun. Beri hanya ke orang tepercaya.</span></span></label>
 			<div class="flex justify-end gap-2 sm:col-span-2"><button type="button" onclick={() => (adding = false)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button><button class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">Tambah email</button></div>
 		</form>
+	</div>
+{/if}
+
+<!-- One modal per row action -->
+{#if action}
+	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (action = null)}>
+		<form
+			method="POST"
+			action="?/{action.kind}"
+			use:enhance={() => {
+				busy = true;
+				return async ({ result, update }) => {
+					busy = false;
+					if (result.type === 'success') action = null;
+					await update({ reset: result.type === 'success' });
+				};
+			}}
+			class="grid max-h-[90dvh] w-full max-w-md gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+			onclick={(e) => e.stopPropagation()}
+		>
+			<input type="hidden" name="email" value={action.email} />
+			<div>
+				<h2 id="act-title" class="text-lg">{info.title}</h2>
+				<p class="mt-0.5 font-mono text-sm break-all text-zinc-600">{action.email}</p>
+			</div>
+			{#if action.kind === 'reset'}
+				<p class="text-sm text-zinc-600">Buat password baru, lalu kirim ke pemilik akun.</p>
+				<PasswordPair {input} />
+			{:else if action.kind === 'aktifkan'}
+				<p class="text-sm text-zinc-600">Akun bisa dipakai lagi dengan password baru.</p>
+				<PasswordPair {input} />
+			{:else if action.kind === 'nonaktifkan'}
+				<ul class="list-disc space-y-1 pl-5 text-sm text-zinc-600"><li>Pemilik tidak bisa masuk.</li><li>Email tetap diterima.</li><li>Bisa diaktifkan lagi.</li></ul>
+			{:else}
+				<p class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">Akun dan semua emailnya hilang <b>selamanya</b>.</p>
+				<label class="block text-sm"><span class="mb-1 block text-zinc-600">Ketik alamat email di atas</span><input name="konfirmasi" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={action.email} class={input} /></label>
+			{/if}
+			{#if actionError}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>{/if}
+			<div class="flex justify-end gap-2">
+				<button type="button" onclick={() => (action = null)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button>
+				<button disabled={busy} class="h-10 rounded-full px-6 text-sm font-medium disabled:opacity-60 {info.tone}">{busy ? 'Memproses...' : info.button}</button>
+			</div>
+		</form>
+	</div>
+{/if}
+
+<!-- Invite to share, shown once right after an account is created -->
+{#if invite}
+	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (invite = null)}>
+		<div class="grid max-h-[90dvh] w-full max-w-lg gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="inv-title" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
+			<div>
+				<h2 id="inv-title" class="text-lg">Email {invite.email} siap</h2>
+				<p class="mt-1 text-sm text-zinc-600">Kirim pesan ini ke pemilik akun. Password hanya tampil sekali.</p>
+			</div>
+			<pre class="max-h-72 overflow-y-auto rounded-xl bg-zinc-50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-zinc-800">{inviteText(invite)}</pre>
+			<div class="flex flex-wrap justify-end gap-2">
+				<button type="button" onclick={() => (invite = null)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Selesai</button>
+				{#if canShare}<button type="button" onclick={shareInvite} class="h-10 rounded-full border border-zinc-300 px-5 text-sm hover:bg-zinc-50">Bagikan</button>{/if}
+				<button type="button" onclick={copyInvite} class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">{copied ? 'Tersalin' : 'Salin pesan'}</button>
+			</div>
+		</div>
 	</div>
 {/if}
 
@@ -292,16 +399,6 @@
 						{#if !stalwart}<label class="flex items-start gap-3 text-sm"><input type="checkbox" name="pop" checked={u.pop} class="mt-0.5 size-4 accent-accent" /><span>Izinkan POP3</span></label>{/if}
 						<button class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">Simpan</button>
 					</form>
-					<hr class="border-zinc-100" />
-					<form method="POST" action="?/{u.active ? 'reset' : 'aktifkan'}" use:enhance={() => async ({ update }) => { await update({ reset: true }); }} class="space-y-3">
-						<input type="hidden" name="email" value={u.email} />
-						<h3 class="text-sm font-medium">{u.active ? 'Reset password' : 'Aktifkan lagi'}</h3>
-						{#if !u.active}<p class="text-xs text-zinc-500">Isi password baru untuk mengaktifkan lagi akun ini.</p>{/if}
-						{#if mine('reset')?.ok || mine('status')?.ok}<p role="status" class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{mine('reset')?.ok ?? mine('status')?.ok}</p>{/if}
-						{#if mine(u.active ? 'reset' : 'aktifkan')?.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine(u.active ? 'reset' : 'aktifkan')?.error}</p>{/if}
-						<PasswordPair {input} labels={false} />
-						<button class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">{u.active ? 'Reset password' : 'Aktifkan lagi'}</button>
-					</form>
 					{#if u.active && !locked}
 						<hr class="border-zinc-100" />
 						<form method="POST" action="?/jadikanAdmin" use:enhance={() => async ({ update }) => { await update({ reset: true }); }} class="space-y-3 rounded-xl bg-amber-50 p-4">
@@ -311,13 +408,6 @@
 							{#if mine('jadikanAdmin')?.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('jadikanAdmin')?.error}</p>{/if}
 							<input name="yakin" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={u.email} class={input} />
 							<button class="h-10 rounded-full border border-amber-400 bg-white px-6 text-sm text-amber-950 hover:bg-amber-100">Jadikan admin</button>
-						</form>
-					{/if}
-					{#if u.active && !locked}
-						<hr class="border-zinc-100" />
-						<form method="POST" action="?/nonaktifkan" use:enhance onsubmit={(e) => { if (!swal(`Nonaktifkan ${u.email}? Ia tidak bisa masuk, tapi email tetap diterima.`)) e.preventDefault(); }}>
-							<input type="hidden" name="email" value={u.email} />
-							<button class="h-10 rounded-full border border-red-300 px-6 text-sm text-red-700 hover:bg-red-50">Nonaktifkan</button>
 						</form>
 					{/if}
 				{:else if section === 'penerusan'}

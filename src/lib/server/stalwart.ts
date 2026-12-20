@@ -261,6 +261,16 @@ export async function setActive(email: string, active: boolean, newPassword?: st
 	await setAccount(a.id, patch);
 }
 
+/** Permanently removes the account and its mailbox, plus Lettero's own per-address metadata. */
+export async function deleteUser(email: string): Promise<void> {
+	const a = await findAccount(email);
+	if (!a) return;
+	const res = await one('x:Account/set', { destroy: [a.id] });
+	if (failed(res, 'notDestroyed')) throw new MailuUnavailable('delete failed');
+	const e = email.toLowerCase();
+	for (const store of [mustChangeStore, commentStore, forwardStore] as const) await store.update((d: Record<string, unknown>) => void delete d[e]);
+}
+
 const SCRIPT = 'lettero-forward';
 const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 

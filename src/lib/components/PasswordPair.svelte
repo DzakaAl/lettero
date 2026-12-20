@@ -30,6 +30,6 @@
 		<button type="button" onclick={fresh} class="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent-soft px-3 text-[#0b57d0] hover:brightness-95"><Icon name="refresh" class="size-4" /> Password acak baru</button>
 		<button type="button" onclick={copy} disabled={!pw} class="inline-flex h-8 items-center gap-1.5 rounded-full px-3 hover:bg-zinc-100"><Icon name={copied ? 'check' : 'file'} class="size-4" /> {copied ? 'Tersalin' : 'Salin'}</button>
 		<button type="button" onclick={() => (show = !show)} class="inline-flex h-8 items-center gap-1.5 rounded-full px-3 hover:bg-zinc-100"><Icon name="eye" class="size-4" /> {show ? 'Sembunyikan' : 'Tampilkan'}</button>
-		<span class="text-xs text-zinc-500">20 karakter acak, dibuat di perangkat Anda. Simpan sebelum menutup form.</span>
+		<span class="text-xs text-zinc-500">Salin dulu sebelum menutup.</span>
 	</div>
 </div>

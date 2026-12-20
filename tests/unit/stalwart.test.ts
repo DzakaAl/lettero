@@ -3,7 +3,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setConfigForTest } from '../../src/lib/server/config';
-import { setStoreDirForTest } from '../../src/lib/server/store';
+import { setStoreDirForTest, commentStore } from '../../src/lib/server/store';
 import { setStalwartRequestForTest, forwardScript } from '../../src/lib/server/stalwart';
 import * as be from '../../src/lib/server/backend';
 import { UserError } from '../../src/lib/server/errors';
@@ -38,6 +38,7 @@ function method(name: string, a: Acc): Acc {
 				accounts.push({ ...v, id: `id-${accounts.length}`, emailAddress: `${v.name}@example.com`, usedDiskQuota: 0, permissions: { '@type': 'Inherit' } });
 				(out.created ??= {})[k] = { id: `id-${accounts.length - 1}` };
 			}
+			for (const id of a.destroy ?? []) { accounts = accounts.filter((x) => x.id !== id); (out.destroyed ??= []).push(id); }
 			for (const [id, patch] of Object.entries<Acc>(a.update ?? {})) {
 				if (weak && JSON.stringify(patch).includes('weak')) { (out.notUpdated ??= {})[id] = { type: 'invalidProperties', properties: ['credentials/0/secret'] }; continue; }
 				Object.assign(accounts.find((x) => x.id === id)!, patch);
@@ -290,6 +291,14 @@ describe('kelola actions on the stalwart backend', () => {
 		weak = true;
 		const r = await res(adminActions.tambah(ev(true, { alamat: 'baru', nama: 'Baru', password: 'weak-weak-weak', konfirmasi: 'weak-weak-weak', kuota: '1024' })));
 		expect(r).toMatchObject({ status: 400, error: expect.stringContaining('terlalu mudah ditebak') });
+	});
+	it('hapus deletes the Stalwart account and its Lettero metadata', async () => {
+		await commentStore.update((d) => { d['budi@example.com'] = 'catatan'; });
+		const r = await res(adminActions.hapus(ev(true, { email: 'budi@example.com', konfirmasi: 'budi@example.com' })));
+		expect(r).toMatchObject({ ok: expect.stringContaining('dihapus') });
+		expect(accounts.some((x) => String(x.emailAddress) === 'budi@example.com')).toBe(false);
+		expect((await commentStore.read())['budi@example.com']).toBeUndefined();
+		expect((await loadAdminPage(ev(true))).users.map((u) => u.email)).toEqual(['sari@example.com']);
 	});
 	it('down: page says unavailable, action says 503', async () => {
 		down = true;

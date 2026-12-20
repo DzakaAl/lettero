@@ -1,5 +1,5 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import { getUser, listUsers, createUser, setPassword, setActive, updateUser, listAliases, getAlias, createAlias, updateAlias, deleteAlias, getSpamGlobal, setSpamGlobal, isStalwart, MailuUnavailable, type MailuUser } from './backend';
+import { getUser, listUsers, createUser, deleteUser, setPassword, setActive, updateUser, listAliases, getAlias, createAlias, updateAlias, deleteAlias, getSpamGlobal, setSpamGlobal, isStalwart, MailuUnavailable, type MailuUser } from './backend';
 import { validateForward, validateReply, validateSpam, validateSpamGlobal, validateProfile, parseQuota, validateAlias, UNSET_START, UNSET_END } from './validate';
 import { destroySessionsFor } from './session';
 import { limiter } from './ratelimit';
@@ -120,7 +120,8 @@ export const adminActions = {
 			if (await getUser(`${local}@${getConfig().domain}`)) return fail(409, { error: 'Alamat ini sudah dipakai', values, form: 'tambah' });
 			const r = await createUser({ localpart: local, displayName: name, password: pw, quotaGb: quota.value / 1024 ** 3, isAdmin: f.get('admin') === 'on' });
 			if (r === 'exists') return fail(409, { error: 'Alamat ini sudah dipakai', values, form: 'tambah' });
-			return { ok: `Email ${local}@${getConfig().domain} dibuat` };
+			// Shown once, so the admin can copy a ready invite. Never stored.
+			return { ok: `Email ${local}@${getConfig().domain} dibuat`, form: 'tambah', invite: { email: `${local}@${getConfig().domain}`, name, password: pw, link: getConfig().origin } };
 		});
 	},
 	reset: async (event: RequestEvent) => {
@@ -144,6 +145,18 @@ export const adminActions = {
 			await setActive(t.email, false);
 			destroySessionsFor(t.email);
 			return { ok: `${t.email} dinonaktifkan`, email: t.email, form: 'status' };
+		});
+	},
+	hapus: async (event: RequestEvent) => {
+		const f = await event.request.formData();
+		return guarded(async () => {
+			const t = await target(event, f);
+			if (t.err) return t.err;
+			if (String(f.get('konfirmasi') ?? '').trim().toLowerCase() !== t.email) return fail(400, { error: 'Ketik alamat email akun ini persis untuk menghapus', form: 'hapus', email: t.email });
+			await deleteUser(t.email);
+			destroySessionsFor(t.email);
+			limiter.reset(`addr:${t.email}`);
+			return { ok: `${t.email} dihapus permanen` };
 		});
 	},
 	aktifkan: async (event: RequestEvent) => {

@@ -172,6 +172,11 @@ export async function updateAlias(email: string, a: { destination: string[]; com
 	if (r.status !== 200) throw new MailuUnavailable('patch failed');
 }
 
+export async function deleteUser(email: string): Promise<void> {
+	const r = await call('DELETE', `/user/${encodeURIComponent(email)}`);
+	if (r.status !== 200 && r.status !== 204 && r.status !== 404) throw new MailuUnavailable('delete failed');
+}
+
 export async function deleteAlias(email: string): Promise<void> {
 	const r = await call('DELETE', `/alias/${encodeURIComponent(email)}`);
 	if (r.status !== 200 && r.status !== 204) throw new MailuUnavailable('delete failed');

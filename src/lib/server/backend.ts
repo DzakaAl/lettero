@@ -20,6 +20,7 @@ export const listUsers = () => impl().listUsers();
 export const createUser: typeof mailu.createUser = (i) => impl().createUser(i);
 export const setPassword = (email: string, password: string) => impl().setPassword(email, password);
 export const setActive = (email: string, active: boolean, newPassword?: string) => impl().setActive(email, active, newPassword);
+export const deleteUser = (email: string) => impl().deleteUser(email);
 export const updateUser = (email: string, patch: Record<string, unknown>) => impl().updateUser(email, patch);
 export const listAliases = () => impl().listAliases();
 export const getAlias = (email: string) => impl().getAlias(email);
