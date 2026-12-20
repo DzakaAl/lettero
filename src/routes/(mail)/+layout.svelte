@@ -142,9 +142,13 @@
 					</a>
 				{/each}
 			</nav>
-			{#if data.labels.length}
+			{#if data.labelsOn}
 				<nav class="mt-4 flex flex-col gap-px px-3" aria-label="Label">
-					<p class="px-4 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase {rail ? 'md:hidden' : ''}">Label</p>
+					<div class="flex items-center justify-between pr-1 pl-4 {rail ? 'md:hidden' : ''}">
+						<p class="pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">Label</p>
+						<a href="/pengaturan?tab=label&baru=1" class="grid size-8 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70" aria-label="Buat label baru" title="Buat label baru"><Icon name="plus" class="size-4" /></a>
+					</div>
+					{#if !data.labels.length}<a href="/pengaturan?tab=label&baru=1" class="{itemBase} gap-4 pr-4 pl-4 text-zinc-500 hover:bg-zinc-200/70 {rail ? 'md:hidden' : ''}"><Icon name="label" class="size-5 shrink-0" /><span class="truncate">Buat label pertama</span></a>{/if}
 					{#each data.labels as l (l.name)}
 						{@const active = dpath === `/label/${l.name}` || dpath.startsWith(`/label/${l.name}/`)}
 						<a href="/label/{encodeURIComponent(l.name)}" title={l.name} class="{itemBase} {rail ? 'md:justify-center md:px-0' : 'gap-4 pr-4 pl-4'} {active ? 'bg-accent-soft font-semibold' : 'hover:bg-zinc-200/70'}">

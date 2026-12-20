@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	let { data, form } = $props();
 	const s = $derived(data.settings);
@@ -15,11 +16,19 @@
 		t.push(['penerusan', 'Penerusan'], ['balasan', 'Balasan otomatis']);
 		return t;
 	});
-	let tab = $state<Tab>('akun');
+	// ?tab=label&baru=1 (from the sidebar) opens the Label tab and its "new" modal.
+	const wantTab = page.url.searchParams.get('tab');
+	let tab = $state<Tab>(wantTab === 'label' || wantTab === 'penerusan' || wantTab === 'balasan' ? wantTab : 'akun');
 
 	// One modal per label action: create, edit, delete.
 	type LabelModal = { mode: 'baru' } | { mode: 'ubah'; name: string; from: string; subject: string } | { mode: 'hapus'; name: string };
-	let lm = $state<LabelModal | null>(null);
+	let lm = $state<LabelModal | null>(page.url.searchParams.get('baru') === '1' ? { mode: 'baru' } : null);
+	$effect(() => {
+		// Sidebar "+" while already on this page: follow the new query.
+		const sp = page.url.searchParams;
+		if (sp.get('tab') === 'label') tab = 'label';
+		if (sp.get('baru') === '1') lm = { mode: 'baru' };
+	});
 	let lbusy = $state(false);
 	const labelEnh = () => {
 		lbusy = true;
@@ -83,12 +92,12 @@
 				{@render buttons()}
 			</form>
 		{:else if tab === 'label' && data.labelsOn}
-			<div class="flex flex-wrap items-center justify-between gap-3 py-5">
+			<div class="flex max-w-3xl flex-wrap items-center justify-between gap-3 py-5">
 				<p class="max-w-xl text-sm text-zinc-600">Email yang cocok dengan aturan masuk ke label, bukan ke Kotak Masuk.</p>
 				<button type="button" onclick={() => (lm = { mode: 'baru' })} class="flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-sm font-medium text-white hover:bg-[#0a4bb5]"><Icon name="plus" class="size-4" /> Label baru</button>
 			</div>
-			{#if mine('label')?.ok}<p role="status" class="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{mine('label')?.ok}</p>{/if}
-			{#if mine('label')?.error && !lm}<p role="alert" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('label')?.error}</p>{/if}
+			{#if mine('label')?.ok}<p role="status" class="mb-4 max-w-3xl rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{mine('label')?.ok}</p>{/if}
+			{#if mine('label')?.error && !lm}<p role="alert" class="mb-4 max-w-3xl rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('label')?.error}</p>{/if}
 			{#if data.labels.length}
 				<ul class="max-w-3xl divide-y divide-zinc-200/70 border-y border-zinc-200/70">
 					{#each data.labels as l (l.name)}
@@ -163,41 +172,47 @@
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape') lm = null; }} />
 
 {#if lm && lm.mode !== 'hapus'}
-	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (lm = null)}>
-		<form method="POST" action={lm.mode === 'baru' ? '?/labelBaru' : '?/labelUbah'} use:enhance={labelEnh} class="grid max-h-[90dvh] w-full max-w-lg gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onclick={(e) => e.stopPropagation()}>
+	<div class="fixed inset-0 z-50 grid place-items-end bg-black/40 backdrop-blur-[2px] sm:place-items-center sm:p-4" role="presentation" onclick={() => (lm = null)}>
+		<form method="POST" action={lm.mode === 'baru' ? '?/labelBaru' : '?/labelUbah'} use:enhance={labelEnh} class="flex max-h-[92dvh] w-full flex-col overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-md sm:rounded-3xl" onclick={(e) => e.stopPropagation()}>
 			{#if lm.mode === 'ubah'}<input type="hidden" name="lama" value={lm.name} />{/if}
-			<div>
-				<h2 class="text-lg">{lm.mode === 'baru' ? 'Label baru' : 'Ubah label'}</h2>
-				<p class="mt-0.5 text-sm text-zinc-600">Isi nama dan minimal satu aturan.</p>
-			</div>
+			<header class="flex items-start gap-4 px-6 pt-6">
+				<span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent/15 text-accent"><Icon name="label" class="size-5" /></span>
+				<div class="min-w-0 flex-1"><h2 class="text-lg leading-tight font-medium">{lm.mode === 'baru' ? 'Label baru' : 'Ubah label'}</h2><p class="mt-1 truncate text-sm text-zinc-500">Isi nama dan minimal satu aturan.</p></div>
+				<button type="button" onclick={() => (lm = null)} class="-mt-1 -mr-2 grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-zinc-100" aria-label="Tutup"><Icon name="x" class="size-5" /></button>
+			</header>
+			<div class="space-y-4 px-6 py-5">
 			{#if mine('label')?.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('label')?.error}</p>{/if}
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Nama label</span><input name="nama" required maxlength="40" autocomplete="off" value={lm.mode === 'ubah' ? lm.name : ''} placeholder="Promo" class="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25" /></label>
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Email dari</span><input name="dari" autocomplete="off" autocapitalize="none" spellcheck="false" value={lm.mode === 'ubah' ? lm.from : ''} placeholder="promo@toko.com, @tokopedia.com" class="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25" /><span class="mt-1 block text-xs text-zinc-500">Alamat email, atau domain diawali @. Pisahkan dengan koma.</span></label>
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Subjek mengandung</span><input name="subjek" autocomplete="off" value={lm.mode === 'ubah' ? lm.subject : ''} placeholder="diskon, voucher" class="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25" /><span class="mt-1 block text-xs text-zinc-500">Kata atau frasa. Pisahkan dengan koma.</span></label>
 			<label class="flex items-start gap-3 text-sm"><input type="checkbox" name="terapkan" class="mt-0.5 size-4 accent-accent" /><span>Pindahkan juga email yang sudah ada di Kotak Masuk</span></label>
-			<div class="flex justify-end gap-2">
-				<button type="button" onclick={() => (lm = null)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button>
-				<button disabled={lbusy} class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white disabled:opacity-60">{lbusy ? 'Menyimpan...' : 'Simpan'}</button>
 			</div>
+			<footer class="mt-auto flex flex-col-reverse gap-2 border-t border-zinc-100 bg-zinc-50/80 px-6 py-4 sm:flex-row sm:justify-end">
+				<button type="button" onclick={() => (lm = null)} class="h-11 rounded-full px-5 text-sm font-medium text-zinc-700 hover:bg-zinc-200/70 sm:h-10">Batal</button>
+				<button disabled={lbusy} class="h-11 rounded-full bg-accent px-6 text-sm font-medium text-white hover:brightness-110 disabled:opacity-60 sm:h-10">{lbusy ? 'Menyimpan...' : 'Simpan'}</button>
+			</footer>
 		</form>
 	</div>
 {/if}
 
 {#if lm && lm.mode === 'hapus'}
-	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (lm = null)}>
-		<form method="POST" action="?/labelHapus" use:enhance={labelEnh} class="grid max-h-[90dvh] w-full max-w-md gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onclick={(e) => e.stopPropagation()}>
+	<div class="fixed inset-0 z-50 grid place-items-end bg-black/40 backdrop-blur-[2px] sm:place-items-center sm:p-4" role="presentation" onclick={() => (lm = null)}>
+		<form method="POST" action="?/labelHapus" use:enhance={labelEnh} class="flex max-h-[92dvh] w-full flex-col overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-md sm:rounded-3xl" onclick={(e) => e.stopPropagation()}>
 			<input type="hidden" name="lama" value={lm.name} />
-			<div>
-				<h2 class="text-lg">Hapus label</h2>
-				<p class="mt-0.5 text-sm break-words text-zinc-600">{lm.name}</p>
-			</div>
-			<p class="text-sm text-zinc-600">Email baru masuk ke Kotak Masuk lagi.</p>
+			<header class="flex items-start gap-4 px-6 pt-6">
+				<span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-red-500/15 text-red-600"><Icon name="sampah" class="size-5" /></span>
+				<div class="min-w-0 flex-1"><h2 class="text-lg leading-tight font-medium">Hapus label</h2><p class="mt-1 truncate text-sm text-zinc-500">{lm.name}</p></div>
+				<button type="button" onclick={() => (lm = null)} class="-mt-1 -mr-2 grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-zinc-100" aria-label="Tutup"><Icon name="x" class="size-5" /></button>
+			</header>
+			<div class="space-y-4 px-6 py-5">
+			<p class="text-sm text-zinc-600">Email baru akan masuk ke Kotak Masuk lagi.</p>
 			<label class="flex items-start gap-3 text-sm"><input type="checkbox" name="pindah" checked class="mt-0.5 size-4 accent-accent" /><span>Pindahkan email di label ini ke Kotak Masuk<span class="block text-xs text-zinc-500">Jika tidak dicentang, email di label ikut terhapus.</span></span></label>
-			{#if mine('label')?.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('label')?.error}</p>{/if}
-			<div class="flex justify-end gap-2">
-				<button type="button" onclick={() => (lm = null)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button>
-				<button disabled={lbusy} class="h-10 rounded-full bg-red-700 px-6 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-60">{lbusy ? 'Menghapus...' : 'Hapus'}</button>
+			{#if mine('label')?.error}<p role="alert" class="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-700">{mine('label')?.error}</p>{/if}
 			</div>
+			<footer class="mt-auto flex flex-col-reverse gap-2 border-t border-zinc-100 bg-zinc-50/80 px-6 py-4 sm:flex-row sm:justify-end">
+				<button type="button" onclick={() => (lm = null)} class="h-11 rounded-full px-5 text-sm font-medium text-zinc-700 hover:bg-zinc-200/70 sm:h-10">Batal</button>
+				<button disabled={lbusy} class="h-11 rounded-full bg-red-600 px-6 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60 sm:h-10">{lbusy ? 'Menghapus...' : 'Hapus label'}</button>
+			</footer>
 		</form>
 	</div>
 {/if}

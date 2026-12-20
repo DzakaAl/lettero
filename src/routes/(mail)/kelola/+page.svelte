@@ -72,13 +72,15 @@
 		const tag = { reset: 'reset', nonaktifkan: 'status', aktifkan: 'aktifkan', hapus: 'hapus' }[action.kind];
 		return f.email === action.email && (f.form === tag || !f.form) ? f.error : null;
 	});
-	const actionInfo: Record<Kind, { title: string; button: string; tone: string }> = {
-		reset: { title: 'Reset password', button: 'Simpan', tone: 'bg-accent text-white' },
-		nonaktifkan: { title: 'Nonaktifkan akun', button: 'Nonaktifkan', tone: 'bg-amber-600 text-white hover:bg-amber-700' },
-		aktifkan: { title: 'Aktifkan akun', button: 'Aktifkan', tone: 'bg-accent text-white' },
-		hapus: { title: 'Hapus akun', button: 'Hapus', tone: 'bg-red-700 text-white hover:bg-red-800' }
+	const actionInfo: Record<Kind, { title: string; button: string; tone: string; icon: string; badge: string }> = {
+		reset: { title: 'Reset password', button: 'Simpan', tone: 'bg-accent text-white hover:brightness-110', icon: 'key', badge: 'bg-accent/15 text-accent' },
+		nonaktifkan: { title: 'Nonaktifkan akun', button: 'Nonaktifkan', tone: 'bg-amber-600 text-white hover:bg-amber-700', icon: 'shield', badge: 'bg-amber-500/15 text-amber-700' },
+		aktifkan: { title: 'Aktifkan akun', button: 'Aktifkan', tone: 'bg-emerald-600 text-white hover:bg-emerald-700', icon: 'check', badge: 'bg-emerald-500/15 text-emerald-700' },
+		hapus: { title: 'Hapus akun', button: 'Hapus permanen', tone: 'bg-red-600 text-white hover:bg-red-700', icon: 'sampah', badge: 'bg-red-500/15 text-red-600' }
 	};
 	const info = $derived(action ? actionInfo[action.kind] : actionInfo.reset);
+	const modalCard = 'flex max-h-[92dvh] w-full flex-col overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-md sm:rounded-3xl';
+	const modalFoot = 'mt-auto flex flex-col-reverse gap-2 border-t border-zinc-100 bg-zinc-50/80 px-6 py-4 sm:flex-row sm:justify-end';
 	const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
 	$effect(() => {
 		// close add dialogs after a successful create
@@ -143,12 +145,12 @@
 									<span class="grid size-9 shrink-0 place-items-center rounded-full text-sm text-white {u.active ? 'bg-accent' : 'bg-zinc-400'}">{(u.name || u.email)[0].toUpperCase()}</span>
 									<span class="min-w-0"><span class="flex items-center gap-1.5 text-sm font-medium"><span class="truncate">{u.name || u.email.split('@')[0]}</span>{#if u.isAdmin}<span class="rounded bg-accent-soft px-1.5 py-px text-[10px] font-medium text-accent">Admin</span>{/if}</span><span class="block truncate text-xs text-zinc-500">{u.email}</span></span>
 								</button>
-								<div class="col-span-3 col-start-1 row-start-2 mt-1 min-w-0 md:mt-0 md:col-span-1 md:col-start-2 md:row-start-1">
+								<div class="col-span-2 col-start-1 row-start-2 mt-1 min-w-0 self-center md:mt-0 md:col-span-1 md:col-start-2 md:row-start-1">
 									<div class="h-1.5 overflow-hidden rounded-full bg-zinc-200"><div class="h-full rounded-full {pct(u) >= 90 ? 'bg-red-600' : 'bg-accent'}" style="width: {u.quota ? pct(u) : 3}%"></div></div>
 									<p class="mt-1 truncate text-xs text-zinc-500">{fmtBytes(u.used)} {u.quota ? `dari ${fmtBytes(u.quota)} (${pct(u)}%)` : '- Tanpa batas'}</p>
 								</div>
-								<span class="col-start-2 row-start-1 justify-self-end rounded-full px-2.5 py-0.5 text-xs font-medium md:col-start-3 md:justify-self-start {u.active ? 'bg-emerald-50 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}">{u.active ? 'Aktif' : 'Nonaktif'}</span>
-								<div class="col-start-3 row-start-1 flex items-center justify-self-end md:col-start-4">
+								<span class="col-span-2 col-start-2 row-start-1 justify-self-end md:col-span-1 rounded-full px-2.5 py-0.5 text-xs font-medium md:col-start-3 md:justify-self-start {u.active ? 'bg-emerald-50 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}">{u.active ? 'Aktif' : 'Nonaktif'}</span>
+								<div class="col-start-3 row-start-2 -mr-2 flex items-center justify-self-end md:col-start-4 md:row-start-1 md:mr-0">
 									<button type="button" class="grid size-9 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70" aria-label="Buka detail {u.email}" title="Buka detail" onclick={() => { openEmail = u.email; section = 'profil'; }}><Icon name="edit" class="size-4" /></button>
 									{#if !u.isAdmin && u.email !== data.me}
 										<button type="button" class="grid size-9 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70" aria-label="Reset password {u.email}" title="Reset password" onclick={() => openAction('reset', u)}><Icon name="key" class="size-4" /></button>
@@ -220,23 +222,29 @@
 
 <!-- Add account dialog -->
 {#if adding}
-	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (adding = false)}>
-		<form method="POST" action="?/tambah" use:enhance class="grid max-h-[90dvh] w-full max-w-xl gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:grid-cols-2" onclick={(e) => e.stopPropagation()}>
-			<h2 class="text-lg sm:col-span-2">Tambah email</h2>
+	<div class="fixed inset-0 z-50 grid place-items-end bg-black/40 backdrop-blur-[2px] sm:place-items-center sm:p-4" role="presentation" onclick={() => (adding = false)}>
+		<form method="POST" action="?/tambah" use:enhance class="{modalCard} sm:max-w-xl" onclick={(e) => e.stopPropagation()}>
+			<header class="flex items-start gap-4 px-6 pt-6">
+				<span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent/15 text-accent"><Icon name="plus" class="size-5" /></span>
+				<div class="min-w-0 flex-1"><h2 class="text-lg leading-tight font-medium">Tambah email</h2></div>
+				<button type="button" onclick={() => (adding = false)} class="-mt-1 -mr-2 grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-zinc-100" aria-label="Tutup"><Icon name="x" class="size-5" /></button>
+			</header>
+			<div class="grid gap-4 px-6 py-5 sm:grid-cols-2">
 			{#if form?.form === 'tambah' && form.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 sm:col-span-2">{form.error}</p>{/if}
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Nama</span><input name="nama" value={form?.values?.nama ?? ''} class={input} /></label>
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Alamat email</span><span class="flex items-center gap-2"><input name="alamat" required value={form?.values?.alamat ?? ''} autocapitalize="none" placeholder="budi" class={input} /><span class="shrink-0 text-zinc-500">@{data.domain}</span></span></label>
 			<PasswordPair {input} />
 			<div class="sm:col-span-2"><QuotaSlider mb={form?.values?.kuota} unlimited={form?.values?.tanpaBatas} /></div>
 			<label class="flex items-start gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 sm:col-span-2"><input name="admin" type="checkbox" class="mt-0.5 size-4 accent-[#0b57d0]" /><span><span class="font-medium">Jadikan admin</span><span class="block text-xs">Bisa mengelola semua akun. Beri hanya ke orang tepercaya.</span></span></label>
-			<div class="flex justify-end gap-2 sm:col-span-2"><button type="button" onclick={() => (adding = false)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button><button class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">Tambah email</button></div>
+			</div>
+			<footer class="{modalFoot}"><button type="button" onclick={() => (adding = false)} class="h-11 rounded-full px-5 text-sm font-medium text-zinc-700 hover:bg-zinc-200/70 sm:h-10">Batal</button><button class="h-11 rounded-full bg-accent px-6 text-sm font-medium text-white hover:brightness-110 sm:h-10">Tambah email</button></footer>
 		</form>
 	</div>
 {/if}
 
 <!-- One modal per row action -->
 {#if action}
-	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (action = null)}>
+	<div class="fixed inset-0 z-50 grid place-items-end bg-black/40 backdrop-blur-[2px] sm:place-items-center sm:p-4" role="presentation" onclick={() => (action = null)}>
 		<form
 			method="POST"
 			action="?/{action.kind}"
@@ -248,64 +256,87 @@
 					await update({ reset: result.type === 'success' });
 				};
 			}}
-			class="grid max-h-[90dvh] w-full max-w-md gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+			class="{modalCard}"
 			onclick={(e) => e.stopPropagation()}
 		>
 			<input type="hidden" name="email" value={action.email} />
-			<div>
-				<h2 id="act-title" class="text-lg">{info.title}</h2>
-				<p class="mt-0.5 font-mono text-sm break-all text-zinc-600">{action.email}</p>
+			<header class="flex items-start gap-4 px-6 pt-6">
+				<span class="grid size-11 shrink-0 place-items-center rounded-2xl {info.badge}"><Icon name={info.icon} class="size-5" /></span>
+				<div class="min-w-0 flex-1">
+					<h2 class="text-lg leading-tight font-medium">{info.title}</h2>
+					<p class="mt-1 truncate text-sm text-zinc-500">{action.email}</p>
+				</div>
+				<button type="button" onclick={() => (action = null)} class="-mt-1 -mr-2 grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-zinc-100" aria-label="Tutup"><Icon name="x" class="size-5" /></button>
+			</header>
+			<div class="space-y-4 px-6 py-5">
+				{#if action.kind === 'reset'}
+					<p class="text-sm text-zinc-600">Buat password baru, lalu kirim ke pemilik akun.</p>
+					<PasswordPair {input} stack />
+				{:else if action.kind === 'aktifkan'}
+					<p class="text-sm text-zinc-600">Akun bisa dipakai lagi dengan password baru.</p>
+					<PasswordPair {input} stack />
+				{:else if action.kind === 'nonaktifkan'}
+					<ul class="space-y-2.5 text-sm text-zinc-700">
+						<li class="flex items-center gap-3"><span class="grid size-6 place-items-center rounded-full bg-zinc-100"><Icon name="x" class="size-3.5" /></span>Pemilik tidak bisa masuk</li>
+						<li class="flex items-center gap-3"><span class="grid size-6 place-items-center rounded-full bg-zinc-100"><Icon name="mail" class="size-3.5" /></span>Email tetap diterima</li>
+						<li class="flex items-center gap-3"><span class="grid size-6 place-items-center rounded-full bg-zinc-100"><Icon name="refresh" class="size-3.5" /></span>Bisa diaktifkan lagi kapan saja</li>
+					</ul>
+				{:else}
+					<p class="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-700">Akun dan semua emailnya hilang <b>selamanya</b>.</p>
+					<label class="block text-sm"><span class="mb-1.5 block text-zinc-600">Ketik <b class="font-medium text-zinc-800">{action.email}</b> untuk konfirmasi</span><input name="konfirmasi" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={action.email} class={input} /></label>
+				{/if}
+				{#if actionError}<p role="alert" class="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-700">{actionError}</p>{/if}
 			</div>
-			{#if action.kind === 'reset'}
-				<p class="text-sm text-zinc-600">Buat password baru, lalu kirim ke pemilik akun.</p>
-				<PasswordPair {input} />
-			{:else if action.kind === 'aktifkan'}
-				<p class="text-sm text-zinc-600">Akun bisa dipakai lagi dengan password baru.</p>
-				<PasswordPair {input} />
-			{:else if action.kind === 'nonaktifkan'}
-				<ul class="list-disc space-y-1 pl-5 text-sm text-zinc-600"><li>Pemilik tidak bisa masuk.</li><li>Email tetap diterima.</li><li>Bisa diaktifkan lagi.</li></ul>
-			{:else}
-				<p class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">Akun dan semua emailnya hilang <b>selamanya</b>.</p>
-				<label class="block text-sm"><span class="mb-1 block text-zinc-600">Ketik alamat email di atas</span><input name="konfirmasi" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder={action.email} class={input} /></label>
-			{/if}
-			{#if actionError}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>{/if}
-			<div class="flex justify-end gap-2">
-				<button type="button" onclick={() => (action = null)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button>
-				<button disabled={busy} class="h-10 rounded-full px-6 text-sm font-medium disabled:opacity-60 {info.tone}">{busy ? 'Memproses...' : info.button}</button>
-			</div>
+			<footer class="{modalFoot}">
+				<button type="button" onclick={() => (action = null)} class="h-11 rounded-full px-5 text-sm font-medium text-zinc-700 hover:bg-zinc-200/70 sm:h-10">Batal</button>
+				<button disabled={busy} class="h-11 rounded-full px-6 text-sm font-medium transition disabled:opacity-60 sm:h-10 {info.tone}">{busy ? 'Memproses...' : info.button}</button>
+			</footer>
 		</form>
 	</div>
 {/if}
 
 <!-- Invite to share, shown once right after an account is created -->
 {#if invite}
-	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (invite = null)}>
-		<div class="grid max-h-[90dvh] w-full max-w-lg gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="inv-title" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
-			<div>
-				<h2 id="inv-title" class="text-lg">Email {invite.email} siap</h2>
-				<p class="mt-1 text-sm text-zinc-600">Kirim pesan ini ke pemilik akun. Password hanya tampil sekali.</p>
+	<div class="fixed inset-0 z-50 grid place-items-end bg-black/40 backdrop-blur-[2px] sm:place-items-center sm:p-4" role="presentation" onclick={() => (invite = null)}>
+		<div class="{modalCard}" role="dialog" aria-modal="true" aria-labelledby="inv-title" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
+			<header class="flex items-start gap-4 px-6 pt-6">
+				<span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-500/15 text-emerald-700"><Icon name="check" class="size-5" /></span>
+				<div class="min-w-0 flex-1">
+					<h2 id="inv-title" class="text-lg leading-tight font-medium">Akun siap</h2>
+					<p class="mt-1 truncate text-sm text-zinc-500">{invite.email}</p>
+				</div>
+				<button type="button" onclick={() => (invite = null)} class="-mt-1 -mr-2 grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-zinc-100" aria-label="Tutup"><Icon name="x" class="size-5" /></button>
+			</header>
+			<div class="space-y-3 px-6 py-5">
+				<p class="text-sm text-zinc-600">Kirim pesan ini ke pemilik akun. Password hanya tampil sekali.</p>
+				<pre class="max-h-64 overflow-y-auto rounded-2xl border border-zinc-200 bg-zinc-50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-zinc-800">{inviteText(invite)}</pre>
 			</div>
-			<pre class="max-h-72 overflow-y-auto rounded-xl bg-zinc-50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap text-zinc-800">{inviteText(invite)}</pre>
-			<div class="flex flex-wrap justify-end gap-2">
-				<button type="button" onclick={() => (invite = null)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Selesai</button>
-				{#if canShare}<button type="button" onclick={shareInvite} class="h-10 rounded-full border border-zinc-300 px-5 text-sm hover:bg-zinc-50">Bagikan</button>{/if}
-				<button type="button" onclick={copyInvite} class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">{copied ? 'Tersalin' : 'Salin pesan'}</button>
-			</div>
+			<footer class="{modalFoot}">
+				<button type="button" onclick={() => (invite = null)} class="h-11 rounded-full px-5 text-sm font-medium text-zinc-700 hover:bg-zinc-200/70 sm:h-10">Selesai</button>
+				{#if canShare}<button type="button" onclick={shareInvite} class="h-11 rounded-full border border-zinc-300 bg-white px-5 text-sm font-medium hover:bg-zinc-50 sm:h-10">Bagikan</button>{/if}
+				<button type="button" onclick={copyInvite} class="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-medium text-white hover:brightness-110 sm:h-10"><Icon name={copied ? 'check' : 'file'} class="size-4" />{copied ? 'Tersalin' : 'Salin pesan'}</button>
+			</footer>
 		</div>
 	</div>
 {/if}
 
 <!-- Add alias dialog -->
 {#if addingAlias}
-	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (addingAlias = false)}>
-		<form method="POST" action="?/aliasTambah" use:enhance class="grid w-full max-w-lg gap-4 rounded-2xl bg-white p-6 shadow-2xl" onclick={(e) => e.stopPropagation()}>
-			<h2 class="text-lg">Tambah alias</h2>
-			<p class="text-xs text-zinc-500">Alias meneruskan email ke alamat lain. Tidak membuat kotak surat baru.</p>
+	<div class="fixed inset-0 z-50 grid place-items-end bg-black/40 backdrop-blur-[2px] sm:place-items-center sm:p-4" role="presentation" onclick={() => (addingAlias = false)}>
+		<form method="POST" action="?/aliasTambah" use:enhance class="{modalCard}" onclick={(e) => e.stopPropagation()}>
+			<header class="flex items-start gap-4 px-6 pt-6">
+				<span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-accent/15 text-accent"><Icon name="forwardmail" class="size-5" /></span>
+				<div class="min-w-0 flex-1"><h2 class="text-lg leading-tight font-medium">Tambah alias</h2></div>
+				<button type="button" onclick={() => (addingAlias = false)} class="-mt-1 -mr-2 grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-zinc-100" aria-label="Tutup"><Icon name="x" class="size-5" /></button>
+			</header>
+			<div class="space-y-4 px-6 py-5">
+			<p class="text-sm text-zinc-600">Meneruskan email ke alamat lain. Tidak membuat kotak surat baru.</p>
 			{#if form?.form === 'alias' && form.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{form.error}</p>{/if}
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Alamat alias</span><span class="flex items-center gap-2"><input name="alamat" required placeholder="info" autocapitalize="none" class={input} /><span class="shrink-0 text-zinc-500">@{data.domain}</span></span></label>
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Diteruskan ke (pisahkan dengan koma)</span><input name="tujuan" required class={input} /></label>
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Catatan</span><input name="komentar" class={input} /></label>
-			<div class="flex justify-end gap-2"><button type="button" onclick={() => (addingAlias = false)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button><button class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">Tambah alias</button></div>
+			</div>
+			<footer class="{modalFoot}"><button type="button" onclick={() => (addingAlias = false)} class="h-11 rounded-full px-5 text-sm font-medium text-zinc-700 hover:bg-zinc-200/70 sm:h-10">Batal</button><button class="h-11 rounded-full bg-accent px-6 text-sm font-medium text-white hover:brightness-110 sm:h-10">Tambah alias</button></footer>
 		</form>
 	</div>
 {/if}
