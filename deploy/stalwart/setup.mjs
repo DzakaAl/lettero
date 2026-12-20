@@ -13,6 +13,7 @@
 //   SPAM_THRESHOLD / SPAM_REJECT  Junk and reject scores (default 6 / 15, like the Mailu server)
 //   BAN_MINUTES      failed-login ban length (default 60)
 //   AUTH_BAN_COUNT   failed logins per hour before a ban (default 20)
+//   LOG_LEVEL        console log level: error|warn|info|debug|trace (default info)
 import { readFileSync } from 'node:fs';
 
 const env = process.env;
@@ -133,6 +134,15 @@ if (env.DKIM_KEY_FILE) {
 	must(await one('x:Domain/set', { update: { [domainId]: { dkimManagement: { '@type': 'Manual' } } } }), 'domain dkim');
 	if (auto.length) must(await one('x:DkimSignature/set', { destroy: auto }), 'dkim cleanup');
 	console.log('ok DKIM selector', selector);
+}
+
+// 10. logging: one info-level tracer to the console, so `docker logs stalwart` shows deliveries (rotation by docker, see docker-compose.yml)
+{
+	const tr = await list('Tracer');
+	const out = tr.find((t) => t['@type'] === 'Stdout');
+	if (!out) must(await one('x:Tracer/set', { create: { t: { '@type': 'Stdout', level: env.LOG_LEVEL ?? 'info', enable: true, ansi: false } } }), 'tracer');
+	else must(await one('x:Tracer/set', { update: { [out.id]: { level: env.LOG_LEVEL ?? 'info', enable: true } } }), 'tracer');
+	console.log('ok Tracer stdout', env.LOG_LEVEL ?? 'info');
 }
 
 // Settings live in memory: reload them (listener changes still need a container restart).
