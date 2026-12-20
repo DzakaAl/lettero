@@ -1,0 +1,18 @@
+# Stalwart mail server for Lettero. Copy to /opt/stalwart/ together with setup.mjs. No secrets here.
+# Public ports only for SMTP 25, submissions 465 and IMAPS 993; the admin/API HTTP port stays on 127.0.0.1.
+# Set PUBLIC_IP in /opt/stalwart/.env (the server address the MX record points to).
+services:
+  stalwart:
+    image: ghcr.io/stalwartlabs/stalwart:v1.3.1
+    container_name: stalwart
+    restart: unless-stopped
+    ports:
+      - "${PUBLIC_IP}:25:25"
+      - "${PUBLIC_IP}:465:465"
+      - "${PUBLIC_IP}:993:993"
+      - "127.0.0.1:8480:8080"
+    volumes:
+      - ./etc:/etc/stalwart
+      - ./data:/var/lib/stalwart
+      - ./tls:/etc/stalwart/tls:ro   # fullchain.pem + privkey.pem copied here by the certbot deploy hook
+    mem_limit: 512m

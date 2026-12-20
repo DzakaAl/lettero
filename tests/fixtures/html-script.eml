@@ -1,0 +1,7 @@
+From: Spam <s@example.com>
+To: a@example.com
+Subject: Promo
+Date: Mon, 14 Dec 2026 10:00:00 +0000
+Content-Type: text/html; charset=utf-8
+
+<p onclick="x()">Hai <script>alert(1)</script><a href="javascript:alert(1)">bad</a> <a href="https://ok.example/">ok</a></p><img src="https://tracker.example/p.gif"><div style="background:url(https://t.example/x)">x</div>

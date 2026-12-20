@@ -1,0 +1,44 @@
+# nginx site for Lettero. Replace example.com with your domain and copy to /etc/nginx/sites-available/.
+# Web app: https://example.com. mail.example.com is the IMAP/SMTP host name; on the web it redirects to the app.
+# One certificate (certbot --cert-name example.com -d example.com -d mail.example.com) is shared by nginx and Stalwart.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name example.com www.example.com mail.example.com;
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://example.com$request_uri; }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name mail.example.com;
+    ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    server_tokens off;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://example.com$request_uri; }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name example.com;
+    ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    server_tokens off;
+
+    location ^~ /.well-known/acme-challenge/ { root /var/www/certbot; }
+    # Mail-client auto-setup and MTA-STS are not served.
+    location ^~ /.well-known/autoconfig/ { return 404; }
+    location ~* ^/autodiscover/            { return 404; }
+    location = /.well-known/mta-sts.txt    { return 404; }
+
+    location / {
+        proxy_pass http://127.0.0.1:3210;   # PORT/HOST from .env
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        client_max_body_size 30m;
+    }
+}
