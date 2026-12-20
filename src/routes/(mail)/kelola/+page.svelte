@@ -40,9 +40,7 @@
 	const inviteText = (i: Invite) =>
 		`Halo${i.name ? ' ' + i.name : ''}, akun email kamu sudah dibuat.\n\n` +
 		`Link: ${i.link}\nEmail: ${i.email}\nPassword: ${i.password}\n\n` +
-		`Cara masuk:\n1. Buka link di atas. Pertama kali akan muncul panduan sesuai perangkatmu.\n` +
-		`2. Ikuti panduannya: pasang aplikasi Tailscale lalu masuk dengan email dan password di atas.\n` +
-		`3. Buka link di atas lagi, lalu masuk ke Lettero dengan email dan password yang sama.\n\n` +
+		`Cara masuk:\n1. Buka link di atas.\n2. Ikuti panduan yang muncul untuk perangkatmu.\n3. Buka link lagi, lalu masuk dengan email dan password di atas.\n\n` +
 		`Setelah masuk, ganti password di menu Pengaturan.`;
 	async function copyInvite() {
 		if (!invite) return;
