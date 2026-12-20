@@ -3,6 +3,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import SettingsForms from '#lib/components/SettingsForms.svelte';
 	import PasswordPair from '#lib/components/PasswordPair.svelte';
+	import QuotaSlider from '#lib/components/QuotaSlider.svelte';
 	import { fmtBytes } from '#lib/format';
 	import { acct } from '#lib/search.svelte';
 
@@ -225,7 +226,7 @@
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Nama</span><input name="nama" value={form?.values?.nama ?? ''} class={input} /></label>
 			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Alamat email</span><span class="flex items-center gap-2"><input name="alamat" required value={form?.values?.alamat ?? ''} autocapitalize="none" placeholder="budi" class={input} /><span class="shrink-0 text-zinc-500">@{data.domain}</span></span></label>
 			<PasswordPair {input} />
-			<label class="block text-sm sm:col-span-2"><span class="mb-1 block text-zinc-600">Kuota penyimpanan (GB, 0 = tanpa batas)</span><input name="kuota" inputmode="decimal" value={form?.values?.kuota ?? '5'} class={input} /></label>
+			<div class="sm:col-span-2"><QuotaSlider mb={form?.values?.kuota} unlimited={form?.values?.tanpaBatas} /></div>
 			<label class="flex items-start gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 sm:col-span-2"><input name="admin" type="checkbox" class="mt-0.5 size-4 accent-[#0b57d0]" /><span><span class="font-medium">Jadikan admin</span><span class="block text-xs">Admin bisa menambah, mengubah dan menonaktifkan email lain. Berikan hanya ke orang yang Anda percaya.</span></span></label>
 			<div class="flex justify-end gap-2 sm:col-span-2"><button type="button" onclick={() => (adding = false)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button><button class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">Tambah email</button></div>
 		</form>
@@ -277,7 +278,7 @@
 						{#if mine('profil')?.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('profil')?.error}</p>{/if}
 						<label class="block text-sm"><span class="mb-1 block text-zinc-600">Nama</span><input name="nama" value={u.name} class={input} /></label>
 						<label class="block text-sm"><span class="mb-1 block text-zinc-600">Catatan</span><input name="komentar" value={u.comment} class={input} /></label>
-						<label class="block text-sm"><span class="mb-1 block text-zinc-600">Kuota penyimpanan (GB, 0 = tanpa batas)</span><input name="kuota" inputmode="decimal" value={u.quota ? (u.quota / 1024 ** 3).toFixed(2).replace(/\.?0+$/, '') : '0'} class={input} /></label>
+						<QuotaSlider bytes={u.quota} />
 						<p class="text-xs text-zinc-500">Terpakai {fmtBytes(u.used)}{u.quota ? ` dari ${fmtBytes(u.quota)}` : ' (Tanpa batas)'}</p>
 						<button class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">Simpan</button>
 					</form>

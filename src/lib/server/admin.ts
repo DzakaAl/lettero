@@ -1,6 +1,6 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
 import { getUser, listUsers, createUser, setPassword, setActive, updateUser, listAliases, getAlias, createAlias, updateAlias, deleteAlias, getSpamGlobal, setSpamGlobal, isStalwart, MailuUnavailable, type MailuUser } from './backend';
-import { validateForward, validateReply, validateSpam, validateSpamGlobal, validateProfile, validateAlias, UNSET_START, UNSET_END } from './validate';
+import { validateForward, validateReply, validateSpam, validateSpamGlobal, validateProfile, parseQuota, validateAlias, UNSET_START, UNSET_END } from './validate';
 import { destroySessionsFor } from './session';
 import { limiter } from './ratelimit';
 import { UserError } from './errors';
@@ -110,15 +110,15 @@ export const adminActions = {
 		const local = normalizeLocalpart(String(f.get('alamat') ?? ''));
 		const name = String(f.get('nama') ?? '').trim().slice(0, 100);
 		const pw = String(f.get('password') ?? '');
-		const quota = Number(String(f.get('kuota') ?? '0').replace(',', '.'));
-		const values = { alamat: String(f.get('alamat') ?? ''), nama: name, kuota: String(f.get('kuota') ?? '') };
+		const quota = parseQuota(String(f.get('kuota') ?? ''), f.get('tanpaBatas') === 'on');
+		const values = { alamat: String(f.get('alamat') ?? ''), nama: name, kuota: String(f.get('kuota') ?? ''), tanpaBatas: f.get('tanpaBatas') === 'on' };
 		if (!local) return fail(400, { error: 'Alamat tidak valid. Pakai huruf kecil, angka, titik atau strip, dan domain @' + getConfig().domain, values, form: 'tambah' });
-		if (!Number.isFinite(quota) || quota < 0 || quota > 1000) return fail(400, { error: 'Kuota tidak valid', values, form: 'tambah' });
+		if (!quota.ok) return fail(400, { error: quota.error, values, form: 'tambah' });
 		const pwErr = checkPassword(pw, String(f.get('konfirmasi') ?? ''));
 		if (pwErr) return fail(400, { error: pwErr, values, form: 'tambah' });
 		return guarded(async () => {
 			if (await getUser(`${local}@${getConfig().domain}`)) return fail(409, { error: 'Alamat ini sudah dipakai', values, form: 'tambah' });
-			const r = await createUser({ localpart: local, displayName: name, password: pw, quotaGb: quota, isAdmin: f.get('admin') === 'on' });
+			const r = await createUser({ localpart: local, displayName: name, password: pw, quotaGb: quota.value / 1024 ** 3, isAdmin: f.get('admin') === 'on' });
 			if (r === 'exists') return fail(409, { error: 'Alamat ini sudah dipakai', values, form: 'tambah' });
 			return { ok: `Email ${local}@${getConfig().domain} dibuat` };
 		});
@@ -164,7 +164,7 @@ export const adminActions = {
 		return guarded(async () => {
 			const t = await target(event, f);
 			if (t.err) return t.err;
-			const v = validateProfile({ name: String(f.get('nama') ?? ''), comment: String(f.get('komentar') ?? ''), quotaGb: String(f.get('kuota') ?? '0') });
+			const v = validateProfile({ name: String(f.get('nama') ?? ''), comment: String(f.get('komentar') ?? ''), quotaMb: String(f.get('kuota') ?? ''), unlimited: f.get('tanpaBatas') === 'on' });
 			if (!v.ok) return fail(400, { error: v.error, form: 'profil', email: t.email });
 			await updateUser(t.email, v.value);
 			return { ok: 'Profil disimpan', email: t.email, form: 'profil' };

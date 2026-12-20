@@ -288,14 +288,14 @@ describe('kelola actions on the stalwart backend', () => {
 	});
 	it('weak password at account creation shows a message, not a crash or "unavailable"', async () => {
 		weak = true;
-		const r = await res(adminActions.tambah(ev(true, { alamat: 'baru', nama: 'Baru', password: 'weak-weak-weak', konfirmasi: 'weak-weak-weak', kuota: '1' })));
+		const r = await res(adminActions.tambah(ev(true, { alamat: 'baru', nama: 'Baru', password: 'weak-weak-weak', konfirmasi: 'weak-weak-weak', kuota: '1024' })));
 		expect(r).toMatchObject({ status: 400, error: expect.stringContaining('terlalu mudah ditebak') });
 	});
 	it('down: page says unavailable, action says 503', async () => {
 		down = true;
 		expect((await loadAdminPage(ev(true))).unavailable).toBe(true);
 		expect((await res(adminActions.spamGlobal(ev(true, { aktif: 'on', ambang: '7' })))).status).toBe(503);
-		expect((await res(adminActions.tambah(ev(true, { alamat: 'baru', nama: 'Baru', password: 'kata-sandi-aman-1', konfirmasi: 'kata-sandi-aman-1', kuota: '1' })))).status).toBe(503);
+		expect((await res(adminActions.tambah(ev(true, { alamat: 'baru', nama: 'Baru', password: 'kata-sandi-aman-1', konfirmasi: 'kata-sandi-aman-1', kuota: '1024' })))).status).toBe(503);
 	});
 	it('admin cannot disable self or another admin; budi can be disabled and still exists', async () => {
 		expect((await res(adminActions.nonaktifkan(ev(true, { email: 'api@example.com' })))).status).toBe(403);

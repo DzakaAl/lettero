@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateForward, validateReply, validateSpam, validateProfile, validateAlias } from '../../src/lib/server/validate';
+import { validateForward, validateReply, validateSpam, validateProfile, validateAlias, parseQuota } from '../../src/lib/server/validate';
 
 const D = 'example.com';
 describe('validators', () => {
@@ -22,9 +22,16 @@ describe('validators', () => {
 		expect(validateSpam({ enabled: true, markRead: false, threshold: 'x' }).ok).toBe(false);
 	});
 	it('profile quota', () => {
-		expect(validateProfile({ name: ' Budi ', comment: '', quotaGb: '2' })).toMatchObject({ ok: true, value: { displayed_name: 'Budi', quota_bytes: 2 * 1024 ** 3 } });
-		expect(validateProfile({ name: '', comment: '', quotaGb: '0' })).toMatchObject({ ok: true, value: { quota_bytes: 0 } });
-		expect(validateProfile({ name: '', comment: '', quotaGb: '-1' }).ok).toBe(false);
+		expect(validateProfile({ name: ' Budi ', comment: '', quotaMb: '2048', unlimited: false })).toMatchObject({ ok: true, value: { displayed_name: 'Budi', quota_bytes: 2 * 1024 ** 3 } });
+		expect(validateProfile({ name: '', comment: '', quotaMb: '', unlimited: true })).toMatchObject({ ok: true, value: { quota_bytes: 0 } });
+		expect(validateProfile({ name: '', comment: '', quotaMb: '-1', unlimited: false }).ok).toBe(false);
+	});
+	it('quota slider limits: 128 MB to 10 GB, whole MB, unlimited wins', () => {
+		expect(parseQuota('128', false)).toEqual({ ok: true, value: 128 * 1024 ** 2 });
+		expect(parseQuota('512', false)).toEqual({ ok: true, value: 512 * 1024 ** 2 });
+		expect(parseQuota('10240', false)).toEqual({ ok: true, value: 10 * 1024 ** 3 });
+		for (const bad of ['127', '0', '10241', '', 'abc', '256.5', '-512', 'Infinity', '1e9']) expect(parseQuota(bad, false).ok).toBe(false);
+		expect(parseQuota('50', true)).toEqual({ ok: true, value: 0 });
 	});
 	it('alias', () => {
 		expect(validateAlias({ alamat: 'Info', tujuan: 'a@example.com, b@example.com', comment: '' }, D)).toMatchObject({ ok: true, value: { email: 'info@example.com', destination: ['a@example.com', 'b@example.com'] } });

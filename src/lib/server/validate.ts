@@ -1,4 +1,5 @@
 import { parseAddresses } from './compose';
+import { QUOTA_MIN_MB, QUOTA_MAX_MB } from '#lib/quota';
 
 export const UNSET_START = '1900-01-01';
 export const UNSET_END = '2999-12-31';
@@ -46,10 +47,18 @@ export function validateSpamGlobal(i: { enabled: boolean; threshold: string }): 
 	return { ok: true, value: { enabled: i.enabled, threshold: Math.round(t * 10) / 10 } };
 }
 
-export function validateProfile(i: { name: string; comment: string; quotaGb: string }): Result<{ displayed_name: string; comment: string; quota_bytes: number }> {
-	const q = Number(i.quotaGb.replace(',', '.'));
-	if (!Number.isFinite(q) || q < 0 || q > 1000) return { ok: false, error: 'Kuota tidak valid' };
-	return { ok: true, value: { displayed_name: i.name.trim().slice(0, 100), comment: i.comment.trim().slice(0, 200), quota_bytes: Math.round(q * 1024 ** 3) } };
+/** Quota from the admin slider: megabytes between the limits, or unlimited (0 bytes). */
+export function parseQuota(mb: string, unlimited: boolean): Result<number> {
+	if (unlimited) return { ok: true, value: 0 };
+	const q = Number(mb);
+	if (!Number.isInteger(q) || q < QUOTA_MIN_MB || q > QUOTA_MAX_MB) return { ok: false, error: `Kuota harus antara ${QUOTA_MIN_MB} MB dan ${QUOTA_MAX_MB / 1024} GB` };
+	return { ok: true, value: q * 1024 ** 2 };
+}
+
+export function validateProfile(i: { name: string; comment: string; quotaMb: string; unlimited: boolean }): Result<{ displayed_name: string; comment: string; quota_bytes: number }> {
+	const q = parseQuota(i.quotaMb, i.unlimited);
+	if (!q.ok) return q;
+	return { ok: true, value: { displayed_name: i.name.trim().slice(0, 100), comment: i.comment.trim().slice(0, 200), quota_bytes: q.value } };
 }
 
 export function validateAlias(i: { alamat: string; tujuan: string; comment: string }, domain: string): Result<{ email: string; destination: string[]; comment: string }> {

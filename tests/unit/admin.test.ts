@@ -79,7 +79,7 @@ describe('admin access', () => {
 });
 
 describe('create', () => {
-	const f = { alamat: 'Siti', nama: 'Siti', password: 'rahasia-panjang', konfirmasi: 'rahasia-panjang', kuota: '2' };
+	const f = { alamat: 'Siti', nama: 'Siti', password: 'rahasia-panjang', konfirmasi: 'rahasia-panjang', kuota: '2048' };
 	it('creates, lowercased, quota in bytes', async () => {
 		const r = (await adminActions.tambah(ev(true, f))) as { ok: string };
 		expect(r.ok).toContain('siti@example.com');
@@ -94,9 +94,21 @@ describe('create', () => {
 		expect(await data({ ...f, alamat: 'a b' })).toContain('Alamat tidak valid');
 		expect(await data({ ...f, alamat: 'x@other.com' })).toContain('Alamat tidak valid');
 	});
-	it('zero quota = unlimited stored as 0', async () => {
-		await adminActions.tambah(ev(true, { ...f, kuota: '0' }));
+	it('unlimited checkbox = stored as 0', async () => {
+		await adminActions.tambah(ev(true, { ...f, kuota: '512', tanpaBatas: 'on' }));
 		expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ quota_bytes: 0 });
+	});
+	it('quota outside 128 MB..10 GB is refused, nothing created', async () => {
+		for (const kuota of ['0', '64', '20480', '']) {
+			const r = (await adminActions.tambah(ev(true, { ...f, kuota }))) as { status: number; data: { error: string } };
+			expect(r.status).toBe(400);
+			expect(r.data.error).toContain('Kuota harus antara');
+		}
+		expect(calls.find((c) => c.method === 'POST')).toBeUndefined();
+	});
+	it('default 512 MB', async () => {
+		await adminActions.tambah(ev(true, { ...f, kuota: '512' }));
+		expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ quota_bytes: 512 * 1024 ** 2 });
 	});
 });
 
@@ -180,9 +192,15 @@ describe('round 2 per-account settings and aliases', () => {
 		for (const n of ['profil', 'keamanan', 'penerusan', 'balasan', 'spam', 'aliasTambah', 'aliasUbah', 'aliasHapus'] as const) expect(await status(adminActions[n](ev(false, { email: 'budi@example.com' })))).toBe(404);
 	});
 	it('profil saves name/comment/quota', async () => {
-		const r = await call('profil', { email: 'budi@example.com', nama: 'Budi S', komentar: 'tim', kuota: '3' });
+		const r = await call('profil', { email: 'budi@example.com', nama: 'Budi S', komentar: 'tim', kuota: '3072' });
 		expect(r.ok).toBeTruthy();
 		expect(db['budi@example.com']).toMatchObject({ displayed_name: 'Budi S', comment: 'tim', quota_bytes: 3 * 1024 ** 3 });
+	});
+	it('profil refuses quota below 128 MB, accepts unlimited', async () => {
+		expect((await call('profil', { email: 'budi@example.com', nama: 'B', komentar: '', kuota: '100' })).data?.error).toContain('Kuota harus antara');
+		expect(db['budi@example.com'].quota_bytes).toBe(5 * 1024 ** 3);
+		await call('profil', { email: 'budi@example.com', nama: 'B', komentar: '', kuota: '', tanpaBatas: 'on' });
+		expect(db['budi@example.com'].quota_bytes).toBe(0);
 	});
 	it('keamanan toggles flags', async () => {
 		await call('keamanan', { email: 'budi@example.com', wajib: 'on' });
@@ -205,8 +223,8 @@ describe('round 2 per-account settings and aliases', () => {
 	});
 	it('per-account edits refuse self and other admins', async () => {
 		for (const n of ['profil', 'keamanan', 'penerusan', 'balasan', 'spam'] as const) {
-			expect((await call(n, { email: 'boss@example.com', kuota: '1', tujuan: 'x@y.id', tingkat: '40', isi: 'x' })).status).toBe(403);
-			expect((await call(n, { email: 'admin@example.com', kuota: '1', tujuan: 'x@y.id', tingkat: '40', isi: 'x' })).status).toBe(403);
+			expect((await call(n, { email: 'boss@example.com', kuota: '1024', tujuan: 'x@y.id', tingkat: '40', isi: 'x' })).status).toBe(403);
+			expect((await call(n, { email: 'admin@example.com', kuota: '1024', tujuan: 'x@y.id', tingkat: '40', isi: 'x' })).status).toBe(403);
 		}
 	});
 	it('alias: add, duplicate, collision with mailbox, edit, delete; mail untouched', async () => {
@@ -266,7 +284,7 @@ describe('own settings and forced password change', () => {
 });
 
 describe('admin rights', () => {
-	const f = { alamat: 'rina', nama: 'Rina', password: 'rahasia-panjang', konfirmasi: 'rahasia-panjang', kuota: '1' };
+	const f = { alamat: 'rina', nama: 'Rina', password: 'rahasia-panjang', konfirmasi: 'rahasia-panjang', kuota: '1024' };
 	it('new account is not admin unless the box is ticked', async () => {
 		await adminActions.tambah(ev(true, f));
 		expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ global_admin: false });
