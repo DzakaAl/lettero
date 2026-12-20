@@ -10,14 +10,16 @@
  *   quota_bytes      -> quotas.maxDiskQuota
  *   alias            -> x:MailingList (name, recipients); Stalwart account aliases only reach one mailbox
  *   reply_*          -> standard JMAP VacationResponse, written by the admin account on behalf of the user
- *   forward_*        -> standard JMAP SieveScript "lettero-forward" (the settings themselves live in forwards.json)
+ *   forward_*, labels -> standard JMAP SieveScript "lettero-forward" (one active script per account: forward and label rules are combined;
+ *                        the settings themselves live in forwards.json and labels.json)
  *   change_pw_next_login, comment -> app-side stores (Stalwart has neither)
  * Spam settings are global in Stalwart: see getSpamGlobal/setSpamGlobal.
  */
 import { getConfig } from './config';
 import { UserError } from './errors';
 import { MailuUnavailable, type MailuUser, type MailuAlias } from './mailu';
-import { mustChangeStore, forwardStore, commentStore, type ForwardMeta } from './store';
+import { mustChangeStore, forwardStore, commentStore, labelStore, type ForwardMeta, type LabelMeta } from './store';
+import { labelSieve } from './label-rules';
 
 type Res = { status: number; body: unknown };
 type Req = { method: string; path: string; contentType?: string; body?: string };
@@ -268,24 +270,31 @@ export async function deleteUser(email: string): Promise<void> {
 	const res = await one('x:Account/set', { destroy: [a.id] });
 	if (failed(res, 'notDestroyed')) throw new MailuUnavailable('delete failed');
 	const e = email.toLowerCase();
-	for (const store of [mustChangeStore, commentStore, forwardStore] as const) await store.update((d: Record<string, unknown>) => void delete d[e]);
+	for (const store of [mustChangeStore, commentStore, forwardStore, labelStore] as const) await store.update((d: Record<string, unknown>) => void delete d[e]);
 }
 
 const SCRIPT = 'lettero-forward';
 const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-/** Forwarding never forwards what the spam filter put in Junk (X-Spam-Status: Yes). */
-export function forwardScript(to: string[], keep: boolean): string {
+/**
+ * The one active script of an account. Spam (X-Spam-Status: Yes) is left alone: it is neither forwarded nor labelled, so it still goes to Junk.
+ * Order inside: forward first (so a forwarded mail is still filed), then the labels, first match wins.
+ * Without labels the output is exactly the old forward-only script.
+ */
+export function sieveScript(to: string[], keep: boolean, labels: LabelMeta[] = []): string {
 	const lines = to.map((t, i) => `  redirect ${keep || i < to.length - 1 ? ':copy ' : ''}${q(t)};`);
 	// With keep=false the last redirect is a plain one so the message is not also kept; spam falls through to the normal Junk delivery.
 	if (!keep && to.length) lines[lines.length - 1] = `  redirect ${q(to[to.length - 1])};`;
-	return `require ["copy"];\r\n# ${SCRIPT}\r\nif not header :contains "X-Spam-Status" "Yes" {\r\n${lines.join('\r\n')}\r\n}\r\n`;
+	lines.push(...labelSieve(labels));
+	return `require [${labels.length ? '"copy", "fileinto"' : '"copy"'}];\r\n# ${SCRIPT}\r\nif not header :contains "X-Spam-Status" "Yes" {\r\n${lines.join('\r\n')}\r\n}\r\n`;
 }
+export const forwardScript = (to: string[], keep: boolean) => sieveScript(to, keep);
 
-async function applyForward(accountId: string, meta: ForwardMeta) {
+async function applyScript(accountId: string, meta: ForwardMeta, labels: LabelMeta[]) {
 	const scripts = ((await one('SieveScript/get', { accountId, ids: null })).list as Any[]) ?? [];
 	const mine = scripts.find((s) => s.name === SCRIPT);
-	if (!meta.on || !meta.to.length) {
+	const fwd = meta.on && meta.to.length > 0;
+	if (!fwd && !labels.length) {
 		if (mine) {
 			// An active script cannot be destroyed: deactivate first, then destroy.
 			await one('SieveScript/set', { accountId, onSuccessDeactivateScript: true });
@@ -294,7 +303,7 @@ async function applyForward(accountId: string, meta: ForwardMeta) {
 		}
 		return;
 	}
-	const up = await http({ method: 'POST', path: `/jmap/upload/${accountId}/`, contentType: 'application/sieve', body: forwardScript(meta.to, meta.keep) });
+	const up = await http({ method: 'POST', path: `/jmap/upload/${accountId}/`, contentType: 'application/sieve', body: sieveScript(fwd ? meta.to : [], meta.keep, labels) });
 	if (up.status !== 200 && up.status !== 201) throw new MailuUnavailable('upload failed');
 	const blobId = (up.body as Any)?.blobId;
 	if (!blobId) throw new MailuUnavailable('upload failed');
@@ -302,6 +311,23 @@ async function applyForward(accountId: string, meta: ForwardMeta) {
 		? await one('SieveScript/set', { accountId, update: { [mine.id]: { blobId } }, onSuccessActivateScript: mine.id })
 		: await one('SieveScript/set', { accountId, create: { s: { name: SCRIPT, blobId } }, onSuccessActivateScript: '#s' });
 	if (failed(res, 'notCreated') || failed(res, 'notUpdated')) throw new MailuUnavailable('forward failed');
+}
+
+/** The user's labels (app store). Same order as in the script. */
+export async function getLabels(email: string): Promise<LabelMeta[]> {
+	return (await labelStore.read())[email.toLowerCase()] ?? [];
+}
+
+/** Replace all labels of one account: rewrites the script first, stores the labels only when Stalwart accepted it. Safe to repeat. */
+export async function setLabels(email: string, labels: LabelMeta[]): Promise<void> {
+	const e = email.toLowerCase();
+	const a = await accountOrThrow(e);
+	const fwd = (await forwardStore.read())[e] ?? { on: false, to: [], keep: true };
+	await applyScript(a.id, fwd, labels);
+	await labelStore.update((d) => {
+		if (labels.length) d[e] = labels;
+		else delete d[e];
+	});
 }
 
 async function applyVacation(accountId: string, v: { enabled: boolean; subject: string; body: string; start: string | null; end: string | null }) {
@@ -371,7 +397,7 @@ export async function updateUser(email: string, patch: Record<string, unknown>):
 			to: Array.isArray(patch.forward_destination) ? (patch.forward_destination as string[]) : prev.to,
 			keep: patch.forward_keep === undefined ? prev.keep : patch.forward_keep !== false
 		};
-		await applyForward(a.id, meta);
+		await applyScript(a.id, meta, (await labelStore.read())[e] ?? []);
 		await forwardStore.update((d) => {
 			d[e] = meta;
 		});

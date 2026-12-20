@@ -11,6 +11,7 @@ export { MailuUnavailable as BackendUnavailable } from './mailu';
 export type { MailuUser, MailuAlias } from './mailu';
 export type { MailuUser as MailUser, MailuAlias as MailAlias } from './mailu';
 export type { SpamGlobal } from './stalwart';
+export type { LabelMeta } from './store';
 
 const impl = () => (getConfig().backend === 'stalwart' ? stalwart : mailu);
 export const isStalwart = () => getConfig().backend === 'stalwart';
@@ -31,3 +32,7 @@ export const deleteAlias = (email: string) => impl().deleteAlias(email);
 /** Global spam filter (Stalwart only). Null for Mailu, which keeps per-account settings. */
 export const getSpamGlobal = () => (isStalwart() ? stalwart.getSpamGlobal() : Promise.resolve(null));
 export const setSpamGlobal = (v: stalwart.SpamGlobal) => stalwart.setSpamGlobal(v);
+
+/** Labels (Stalwart only, they need Sieve). Empty list for Mailu. */
+export const getLabels = (email: string) => (isStalwart() ? stalwart.getLabels(email) : Promise.resolve([]));
+export const setLabels = (email: string, labels: import('./store').LabelMeta[]) => stalwart.setLabels(email, labels);

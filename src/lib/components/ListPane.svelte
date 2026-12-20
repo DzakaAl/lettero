@@ -37,7 +37,7 @@
 		spam: ['spam', 'Tidak ada spam. Bagus!'],
 		sampah: ['sampah', 'Sampah kosong']
 	};
-	const empty = $derived(list.q ? ['search', `Tidak ada email yang cocok dengan "${list.q}"`] : empties[list.view]);
+	const empty = $derived(list.q ? ['search', `Tidak ada email yang cocok dengan "${list.q}"`] : (empties[list.view] ?? ['label', 'Belum ada email di label ini']));
 	const palette = ['bg-rose-500', 'bg-orange-500', 'bg-amber-600', 'bg-emerald-600', 'bg-teal-600', 'bg-sky-600', 'bg-indigo-500', 'bg-fuchsia-600'];
 	const avatarBg = (n: string) => palette[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % palette.length];
 	const hapusLabel = $derived(list.view === 'sampah' ? 'Hapus permanen' : 'Hapus');

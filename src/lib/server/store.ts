@@ -52,3 +52,6 @@ export type ForwardMeta = { on: boolean; to: string[]; keep: boolean };
 export const forwardStore = createStore<Record<string, ForwardMeta>>('forwards.json');
 /** admin notes per account (the backend has no comment field) */
 export const commentStore = createStore<Record<string, string>>('comments.json');
+/** Label = IMAP folder plus a filter rule. `from` holds addresses or `@domain`, `subject` holds words; any match files the mail. */
+export type LabelMeta = { name: string; from: string[]; subject: string[] };
+export const labelStore = createStore<Record<string, LabelMeta[]>>('labels.json');

@@ -37,12 +37,15 @@ function pathOf(c: ImapFlow, key: FolderKey): Promise<string> {
 }
 
 export const FOLDER_KEYS = Object.keys(FOLDERS) as FolderKey[];
+/** A fixed folder, or a user label (an IMAP mailbox with the label's name). */
+export type Box = FolderKey | { label: string };
+const boxPath = (c: ImapFlow, b: Box): Promise<string> => (typeof b === 'string' ? pathOf(c, b) : Promise.resolve(b.label));
 export const PAGE_SIZE = 50;
 
 export type Creds = { email: string; password: string };
 export type ViewKey = FolderKey | 'berbintang';
 export type ListItem = {
-	folder: FolderKey;
+	folder: string;
 	flagged: boolean;
 	uid: number;
 	from: string;
@@ -150,7 +153,7 @@ async function searchUids(c: ImapFlow, q: string | undefined): Promise<number[]>
 	return [...set];
 }
 
-async function fetchItems(c: ImapFlow, folder: FolderKey, uids: number[]): Promise<ListItem[]> {
+async function fetchItems(c: ImapFlow, folder: string, uids: number[]): Promise<ListItem[]> {
 	const items: ListItem[] = [];
 	if (!uids.length) return items;
 	for await (const m of c.fetch(uids, { uid: true, envelope: true, flags: true, internalDate: true, bodyStructure: true, source: { start: 0, maxLength: 6000 } }, { uid: true })) {
@@ -178,15 +181,15 @@ async function fetchItems(c: ImapFlow, folder: FolderKey, uids: number[]): Promi
 	return items;
 }
 
-export async function listMessages(creds: Creds, folder: FolderKey, page: number, query?: string) {
+export async function listMessages(creds: Creds, folder: Box, page: number, query?: string) {
 	return withClient(creds, async (c) => {
-		const lock = await c.getMailboxLock(await pathOf(c, folder));
+		const lock = await c.getMailboxLock(await boxPath(c, folder));
 		try {
 			const uids = (await searchUids(c, query?.trim() || undefined)).sort((a, b) => b - a);
 			const total = uids.length;
-			const items = await fetchItems(c, folder, uids.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
+			const items = await fetchItems(c, typeof folder === 'string' ? folder : 'label', uids.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE));
 			items.sort((a, b) => b.uid - a.uid);
-			return { items, total, unreadCounts: await unreadCounts(c) };
+			return { items, total, unreadCounts: await unreadCounts(c), unread: typeof folder === 'string' ? undefined : await labelUnread(c, folder.label) };
 		} finally {
 			lock.release();
 		}
@@ -217,10 +220,10 @@ export async function listStarred(creds: Creds, page: number, query?: string) {
 	});
 }
 
-export async function setFlagged(creds: Creds, folder: FolderKey, uids: number[], flagged: boolean) {
+export async function setFlagged(creds: Creds, folder: Box, uids: number[], flagged: boolean) {
 	if (!uids.length) return;
 	await withClient(creds, async (c) => {
-		const lock = await c.getMailboxLock(await pathOf(c, folder));
+		const lock = await c.getMailboxLock(await boxPath(c, folder));
 		try {
 			if (flagged) await c.messageFlagsAdd(uids, ['\\Flagged'], { uid: true });
 			else await c.messageFlagsRemove(uids, ['\\Flagged'], { uid: true });
@@ -258,9 +261,9 @@ export async function getUnreadCounts(creds: Creds) {
 	return withClient(creds, unreadCounts);
 }
 
-export async function getRaw(creds: Creds, folder: FolderKey, uid: number): Promise<Buffer> {
+export async function getRaw(creds: Creds, folder: Box, uid: number): Promise<Buffer> {
 	return withClient(creds, async (c) => {
-		const lock = await c.getMailboxLock(await pathOf(c, folder));
+		const lock = await c.getMailboxLock(await boxPath(c, folder));
 		try {
 			const m = await c.fetchOne(String(uid), { source: true }, { uid: true });
 			if (!m || !m.source) throw new Error('NOT_FOUND');
@@ -294,9 +297,9 @@ export function attachmentsFromStructure(root: any): StructAttachment[] {
 	return out.filter((a) => a.part);
 }
 
-export async function getMessage(creds: Creds, folder: FolderKey, uid: number, showImages: boolean) {
+export async function getMessage(creds: Creds, folder: Box, uid: number, showImages: boolean) {
 	const { raw, seen, flagged, structure } = await withClient(creds, async (c) => {
-		const lock = await c.getMailboxLock(await pathOf(c, folder));
+		const lock = await c.getMailboxLock(await boxPath(c, folder));
 		try {
 			const m = await c.fetchOne(String(uid), { source: true, flags: true, bodyStructure: true }, { uid: true });
 			if (!m || !m.source) throw new Error('NOT_FOUND');
@@ -311,7 +314,7 @@ export async function getMessage(creds: Creds, folder: FolderKey, uid: number, s
 }
 
 /** Streams one attachment straight from IMAP (no whole-message buffering). The connection closes when the stream ends. */
-export async function getPart(creds: Creds, folder: FolderKey, uid: number, part: string) {
+export async function getPart(creds: Creds, folder: Box, uid: number, part: string) {
 	const client = newClient(creds);
 	client.on('error', () => {});
 	await client.connect();
@@ -332,7 +335,7 @@ export async function getPart(creds: Creds, folder: FolderKey, uid: number, part
 		}
 	};
 	try {
-		lock = await client.getMailboxLock(await pathOf(client, folder));
+		lock = await client.getMailboxLock(await boxPath(client, folder));
 		const m = await client.fetchOne(String(uid), { bodyStructure: true }, { uid: true });
 		const att = m ? attachmentsFromStructure(m.bodyStructure).find((a) => a.part === part) : undefined;
 		if (!att) throw new Error('NOT_FOUND');
@@ -346,10 +349,10 @@ export async function getPart(creds: Creds, folder: FolderKey, uid: number, part
 	}
 }
 
-export async function setSeen(creds: Creds, folder: FolderKey, uids: number[], seen: boolean) {
+export async function setSeen(creds: Creds, folder: Box, uids: number[], seen: boolean) {
 	if (!uids.length) return;
 	await withClient(creds, async (c) => {
-		const lock = await c.getMailboxLock(await pathOf(c, folder));
+		const lock = await c.getMailboxLock(await boxPath(c, folder));
 		try {
 			if (seen) await c.messageFlagsAdd(uids, ['\\Seen'], { uid: true });
 			else await c.messageFlagsRemove(uids, ['\\Seen'], { uid: true });
@@ -359,13 +362,13 @@ export async function setSeen(creds: Creds, folder: FolderKey, uids: number[], s
 	});
 }
 
-export async function moveTo(creds: Creds, from: FolderKey, uids: number[], to: FolderKey) {
+export async function moveTo(creds: Creds, from: Box, uids: number[], to: Box) {
 	if (!uids.length) return;
 	await withClient(creds, async (c) => {
-		await ensureFolder(c, await pathOf(c, to));
-		const lock = await c.getMailboxLock(await pathOf(c, from));
+		await ensureFolder(c, await boxPath(c, to));
+		const lock = await c.getMailboxLock(await boxPath(c, from));
 		try {
-			await c.messageMove(uids, await pathOf(c, to), { uid: true });
+			await c.messageMove(uids, await boxPath(c, to), { uid: true });
 		} finally {
 			lock.release();
 		}
@@ -413,6 +416,86 @@ export async function deleteDraft(creds: Creds, uid: number) {
 		const lock = await c.getMailboxLock(await pathOf(c, 'draf'));
 		try {
 			await c.messageDelete([uid], { uid: true });
+		} finally {
+			lock.release();
+		}
+	});
+}
+
+// ---- labels (user folders) ----------------------------------------------------
+
+async function labelUnread(c: ImapFlow, name: string): Promise<number> {
+	try {
+		return (await c.status(name, { unseen: true })).unseen ?? 0;
+	} catch {
+		return 0;
+	}
+}
+
+/** Unread count per label name; a missing mailbox counts as 0. */
+export async function getLabelCounts(creds: Creds, names: string[]): Promise<Record<string, number>> {
+	if (!names.length) return {};
+	return withClient(creds, async (c) => {
+		const out: Record<string, number> = {};
+		for (const n of names) out[n] = await labelUnread(c, n);
+		return out;
+	});
+}
+
+/** All mailbox paths of the account, to refuse a label whose folder name is already taken. */
+export async function listMailboxPaths(creds: Creds): Promise<string[]> {
+	return withClient(creds, async (c) => (await c.list()).map((m) => m.path));
+}
+
+export async function createLabelMailbox(creds: Creds, name: string): Promise<void> {
+	await withClient(creds, async (c) => {
+		await c.mailboxCreate(name);
+		try {
+			await c.mailboxSubscribe(name);
+		} catch {
+			/* ignore */
+		}
+	});
+}
+
+export async function renameLabelMailbox(creds: Creds, from: string, to: string): Promise<void> {
+	await withClient(creds, async (c) => {
+		await c.mailboxRename(from, to);
+	});
+}
+
+/** Deletes the label folder. With `moveBack` its mail goes to Kotak Masuk first; otherwise it is deleted with the folder. */
+export async function deleteLabelMailbox(creds: Creds, name: string, moveBack: boolean): Promise<void> {
+	await withClient(creds, async (c) => {
+		const exists = (await c.list()).some((m) => m.path === name);
+		if (!exists) return;
+		if (moveBack) {
+			const lock = await c.getMailboxLock(name);
+			try {
+				const uids = ((await c.search({ all: true }, { uid: true })) || []) as number[];
+				if (uids.length) await c.messageMove(uids, 'INBOX', { uid: true });
+			} finally {
+				lock.release();
+			}
+		}
+		await c.mailboxDelete(name);
+	});
+}
+
+/** Moves mail already in Kotak Masuk that matches `test(from, subject)` into the label. Returns how many moved. */
+export async function fileInboxInto(creds: Creds, name: string, test: (from: string, subject: string) => boolean): Promise<number> {
+	return withClient(creds, async (c) => {
+		const lock = await c.getMailboxLock('INBOX');
+		try {
+			const uids = ((await c.search({ all: true }, { uid: true })) || []) as number[];
+			const hit: number[] = [];
+			if (uids.length) {
+				for await (const m of c.fetch(uids, { uid: true, envelope: true }, { uid: true })) {
+					if (test(m.envelope?.from?.[0]?.address ?? '', m.envelope?.subject ?? '')) hit.push(m.uid);
+				}
+			}
+			if (hit.length) await c.messageMove(hit, name, { uid: true });
+			return hit.length;
 		} finally {
 			lock.release();
 		}

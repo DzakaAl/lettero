@@ -47,6 +47,8 @@ export const load = async (event) => {
 	return {
 		view,
 		folder,
+		ref,
+		attach: `/lampiran/${folder}`,
 		folderLabel: VIEW_LABELS[folder],
 		showImages,
 		wasUnread,

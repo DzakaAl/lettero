@@ -25,7 +25,14 @@
 		{ key: 'sampah', label: 'Sampah', icon: 'sampah' }
 	] as const;
 	const path = $derived(page.url.pathname);
-	const current = $derived(page.params.folder ?? 'inbox');
+	const dpath = $derived.by(() => {
+		try {
+			return decodeURIComponent(page.url.pathname);
+		} catch {
+			return page.url.pathname;
+		}
+	});
+	const current = $derived(page.params.nama ? `label/${encodeURIComponent(page.params.nama)}` : (page.params.folder ?? 'inbox'));
 	const q = $derived(page.url.searchParams.get('q') ?? '');
 	const onKelola = $derived(path.startsWith('/kelola'));
 	const onSettings = $derived(path.startsWith('/pengaturan'));
@@ -62,32 +69,32 @@
 		document.documentElement.classList.toggle('light', !dark);
 		document.cookie = `dm_theme=${dark ? 'dark' : 'light'}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`;
 	}
-	const itemBase = 'flex h-8 items-center rounded-full text-sm leading-none transition-colors';
+	const itemBase = 'flex h-11 items-center md:h-8 rounded-full text-sm leading-none transition-colors';
 </script>
 
 <svelte:window onclick={() => (menu = false)} />
 
 <div class="flex h-dvh w-screen flex-col overflow-hidden bg-side text-ink">
 	<!-- Top bar, 64 px -->
-	<header class="flex h-16 shrink-0 items-center gap-2 px-2 max-md:m-2 max-md:h-12 max-md:gap-0 max-md:rounded-full max-md:bg-[#eaf1fb] max-md:px-1 md:gap-3 md:px-3">
-		<button type="button" class="grid size-12 shrink-0 place-items-center rounded-full hover:bg-zinc-200/70 max-md:size-10 md:hidden" aria-label="Menu" title="Menu" onclick={(e) => { e.stopPropagation(); if (window.innerWidth < 768) drawer = !drawer; else rail = !rail; }}>
+	<header class="flex h-16 shrink-0 items-center gap-2 px-2 max-md:h-14 max-md:px-3 md:gap-3 md:px-3">
+		<button type="button" class="grid size-10 shrink-0 place-items-center rounded-full bg-[#eaf1fb] hover:bg-zinc-200/70 md:hidden" aria-label="Menu" title="Menu" onclick={(e) => { e.stopPropagation(); if (window.innerWidth < 768) drawer = !drawer; else rail = !rail; }}>
 			<Icon name="menu" class="size-6" />
 		</button>
 		<a href="/inbox" class="hidden shrink-0 items-center gap-2.5 md:flex md:w-48 md:pl-3">
 			<Logo class="size-9" />
 			<span class="hidden text-[22px] leading-none tracking-tight text-zinc-700 sm:block">Lettero</span>
 		</a>
-		<button type="button" onclick={() => (rail = !rail)} class="hidden size-9 shrink-0 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70 md:grid" aria-label={rail ? 'Lebarkan sidebar' : 'Ciutkan sidebar'} title={rail ? 'Lebarkan sidebar' : 'Ciutkan sidebar'} aria-expanded={!rail}><Icon name={rail ? 'chevright' : 'chevleft'} class="size-5" /></button>
+		<button type="button" onclick={() => (rail = !rail)} class="hidden size-9 shrink-0 place-items-center rounded-full text-zinc-600 hover:bg-zinc-200/70 md:grid" aria-label={rail ? 'Lebarkan sidebar' : 'Ciutkan sidebar'} title={rail ? 'Lebarkan sidebar' : 'Ciutkan sidebar'} aria-expanded={!rail}><Icon name={rail ? 'panelopen' : 'panelclose'} class="size-5" /></button>
 		{#if onSettings}
 			<div class="mx-auto min-w-0 flex-1"></div>
 		{:else if onKelola}
-			<form onsubmit={(e) => e.preventDefault()} class="mx-auto flex h-12 min-w-0 flex-1 items-center rounded-full bg-[#eaf1fb] px-2 max-md:h-10 max-md:bg-transparent max-md:focus-within:bg-transparent max-md:focus-within:shadow-none transition focus-within:bg-white focus-within:shadow-[0_1px_3px_rgba(60,64,67,.3)] md:max-w-[720px]" role="search">
+			<form onsubmit={(e) => e.preventDefault()} class="mx-auto flex h-12 min-w-0 flex-1 items-center rounded-full bg-[#eaf1fb] px-2 max-md:h-10 transition focus-within:bg-white focus-within:shadow-[0_1px_3px_rgba(60,64,67,.3)] md:max-w-[720px]" role="search">
 				<span class="grid size-10 shrink-0 place-items-center"><Icon name="search" /></span>
 				<input bind:value={acct.q} type="text" placeholder="Cari akun" aria-label="Cari akun" autocomplete="off" class="h-full min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-zinc-600" />
 				{#if acct.q}<button type="button" onclick={() => (acct.q = '')} class="grid size-10 shrink-0 place-items-center rounded-full hover:bg-zinc-300/50" aria-label="Hapus pencarian" title="Hapus pencarian"><Icon name="x" /></button>{/if}
 			</form>
 		{:else}
-		<form method="GET" action="/{current === 'tulis' ? 'inbox' : current}" class="mx-auto flex h-12 min-w-0 flex-1 items-center rounded-full bg-[#eaf1fb] px-2 max-md:h-10 max-md:bg-transparent max-md:focus-within:bg-transparent max-md:focus-within:shadow-none transition focus-within:bg-white focus-within:shadow-[0_1px_3px_rgba(60,64,67,.3)] md:max-w-[720px]" role="search">
+		<form method="GET" action="/{current === 'tulis' ? 'inbox' : current}" class="mx-auto flex h-12 min-w-0 flex-1 items-center rounded-full bg-[#eaf1fb] px-2 max-md:h-10 transition focus-within:bg-white focus-within:shadow-[0_1px_3px_rgba(60,64,67,.3)] md:max-w-[720px]" role="search">
 			<button type="submit" class="grid size-10 shrink-0 place-items-center rounded-full hover:bg-zinc-300/50" aria-label="Cari" title="Cari"><Icon name="search" /></button>
 			<input name="q" bind:value={query} type="text" placeholder="Cari email" aria-label="Cari email" autocomplete="off" class="h-full min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-zinc-600" />
 			{#if query}
@@ -95,7 +102,7 @@
 			{/if}
 		</form>
 		{/if}
-		<button type="button" onclick={toggleTheme} class="ml-auto grid size-11 shrink-0 place-items-center rounded-full hover:bg-zinc-200/70 max-md:size-10 md:ml-0" aria-label={dark ? 'Mode terang' : 'Mode gelap'} title={dark ? 'Mode terang' : 'Mode gelap'}><Icon name={dark ? 'sun' : 'moon'} class="size-5" /></button>
+		<button type="button" onclick={toggleTheme} class="grid size-10 shrink-0 place-items-center rounded-full hover:bg-zinc-200/70 max-md:bg-[#eaf1fb] md:ml-0 md:size-11" aria-label={dark ? 'Mode terang' : 'Mode gelap'} title={dark ? 'Mode terang' : 'Mode gelap'}><Icon name={dark ? 'sun' : 'moon'} class="size-5" /></button>
 	</header>
 
 	<div class="relative flex min-h-0 flex-1">
@@ -110,6 +117,7 @@
 					<Icon name="pencil" class="size-5 shrink-0" /> <span class={rail ? 'md:hidden' : ''}>Tulis</span>
 				</a>
 			</div>
+			<div class="flex min-h-0 flex-1 flex-col overflow-y-auto pb-3">
 			<nav class="flex flex-col gap-px px-3" aria-label="Pesan">
 				<p class="px-4 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase {rail ? 'md:hidden' : ''}">Pesan</p>
 				{#each folders.filter((x) => ['inbox', 'berbintang', 'terkirim', 'draf'].includes(x.key)) as f (f.key)}
@@ -134,6 +142,19 @@
 					</a>
 				{/each}
 			</nav>
+			{#if data.labels.length}
+				<nav class="mt-4 flex flex-col gap-px px-3" aria-label="Label">
+					<p class="px-4 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase {rail ? 'md:hidden' : ''}">Label</p>
+					{#each data.labels as l (l.name)}
+						{@const active = dpath === `/label/${l.name}` || dpath.startsWith(`/label/${l.name}/`)}
+						<a href="/label/{encodeURIComponent(l.name)}" title={l.name} class="{itemBase} {rail ? 'md:justify-center md:px-0' : 'gap-4 pr-4 pl-4'} {active ? 'bg-accent-soft font-semibold' : 'hover:bg-zinc-200/70'}">
+							<Icon name="label" class="size-5 shrink-0" />
+							<span class="flex-1 truncate {rail ? 'md:hidden' : ''}">{l.name}</span>
+							{#if l.unread > 0}<span class="text-xs font-semibold {rail ? 'md:hidden' : ''}">{badge(l.unread)}</span>{/if}
+						</a>
+					{/each}
+				</nav>
+			{/if}
 			<div class="mt-4 flex flex-col gap-px px-3">
 				<p class="px-4 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase {rail ? 'md:hidden' : ''}">Akun</p>
 				<a href="/pengaturan" title="Pengaturan" class="{itemBase} {rail ? 'md:justify-center md:px-0' : 'gap-4 pr-4 pl-4'} {path.startsWith('/pengaturan') ? 'bg-accent-soft font-semibold' : 'hover:bg-zinc-200/70'}"><Icon name="gear" class="size-5 shrink-0" /> <span class={rail ? 'md:hidden' : ''}>Pengaturan</span></a>
@@ -142,8 +163,10 @@
 				{/if}
 			</div>
 
+			</div>
+
 			<!-- Bottom of the sidebar: who is signed in, with sign-out as an icon on the same row -->
-			<div class="mt-auto border-t border-zinc-300/60 px-3 pt-3">
+			<div class="border-t border-zinc-300/60 px-3 pt-3">
 				<div class="flex items-center gap-3 rounded-full py-1 pr-1 pl-2 {rail ? 'md:flex-col md:px-0 md:pr-0' : ''}">
 					<span class="relative grid size-8 shrink-0 place-items-center rounded-full bg-accent text-sm font-semibold text-white" title={data.user.email}>
 						{initial}

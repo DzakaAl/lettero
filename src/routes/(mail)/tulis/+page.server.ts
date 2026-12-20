@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
-import { getMessage, getRaw, saveDraft, deleteDraft, FOLDER_KEYS, type FolderKey } from '#lib/server/imap';
+import { getMessage, getRaw, saveDraft, deleteDraft, FOLDER_KEYS, type FolderKey, type Box } from '#lib/server/imap';
 import { mailOp } from '#lib/server/guard';
 import { replyPrefill, cleanSubject, parseAddresses, MAX_ATTACH, type Prefill } from '#lib/server/compose';
 import { parseMessage, extractAttachment } from '#lib/server/parse';
@@ -9,11 +9,21 @@ import { buildMail } from '#lib/server/smtp';
 import { toUserMessage, FULL } from '#lib/server/errors';
 import { loadList } from '#lib/server/listing';
 
-function parseRef(ref: string | null): { folder: FolderKey; uid: number } | null {
+/** "inbox/12" for a folder, "l~<encoded label name>/12" for a message in a label. */
+function parseRef(ref: string | null): { folder: Box; uid: number } | null {
 	if (!ref) return null;
 	const [f, u] = ref.split('/');
 	const uid = Number(u);
-	if (!FOLDER_KEYS.includes(f as FolderKey) || !Number.isInteger(uid) || uid < 1) return null;
+	if (!Number.isInteger(uid) || uid < 1) return null;
+	if (f?.startsWith('l~')) {
+		try {
+			const name = decodeURIComponent(f.slice(2));
+			return name ? { folder: { label: name }, uid } : null;
+		} catch {
+			return null;
+		}
+	}
+	if (!FOLDER_KEYS.includes(f as FolderKey)) return null;
 	return { folder: f as FolderKey, uid };
 }
 
@@ -28,7 +38,7 @@ export const load = async (event) => {
 		if (!r) continue;
 		const m = await mailOp(event, () => getMessage(creds, r.folder, r.uid, false)).catch(() => null);
 		if (m) {
-			pre = replyPrefill(m, creds.email, mode, `${r.folder}/${r.uid}`);
+			pre = replyPrefill(m, creds.email, mode, sp.get(mode)!);
 			if (mode === 'teruskan') fwdNames = m.attachments.map((a) => a.filename);
 		}
 		break;

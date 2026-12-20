@@ -8,7 +8,7 @@
 
 	let { data } = $props();
 	const m = $derived(data.msg);
-	const ref = $derived(`${data.folder}/${m.uid}`);
+	const ref = $derived(data.ref);
 	let details = $state(false);
 	let moveMenu = $state(false);
 	let moreMenu = $state(false);
@@ -164,7 +164,7 @@
 			<ul class="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
 				{#each m.attachments as a (a.part)}
 					<li>
-						<a href="/lampiran/{data.folder}/{m.uid}/{a.part}" class="flex h-14 items-center gap-3 rounded-xl border border-zinc-200 px-3 hover:bg-zinc-50" download>
+						<a href="{data.attach}/{m.uid}/{a.part}" class="flex h-14 items-center gap-3 rounded-xl border border-zinc-200 px-3 hover:bg-zinc-50" download>
 							<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent"><Icon name="file" class="size-5" /></span>
 							<span class="min-w-0 flex-1"><span class="block truncate text-sm">{a.filename}</span><span class="text-xs text-zinc-500">{fmtBytes(a.size)}</span></span>
 							<Icon name="download" class="size-5 shrink-0 text-zinc-500" />

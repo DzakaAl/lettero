@@ -26,7 +26,6 @@
 	const input = 'h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25';
 	const card = 'rounded-2xl border border-zinc-200 bg-white';
 	const mine = (n: string) => (form && (form as { form?: string }).form === n && (form as { email?: string }).email === openEmail ? (form as { ok?: string; error?: string }) : null);
-	const maxUsed = $derived(Math.max(1, ...data.users.map((u) => u.used)));
 	type Invite = { email: string; name: string; password: string; link: string };
 	let invite = $state<Invite | null>(null);
 	let copied = $state(false);
@@ -124,24 +123,15 @@
 		{#if form?.ok && !(form as { form?: string }).form}<p role="status" class="mx-4 mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900 md:mx-6">{form.ok}</p>{/if}
 		{#if form?.error && !(form as { form?: string }).form}<p role="alert" class="mx-4 mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800 md:mx-6">{form.error}</p>{/if}
 
-		<div class="grid grid-cols-2 gap-3 p-4 md:p-6 md:pb-3 xl:grid-cols-4">
-			{#each [['Total akun', String(data.stats.total), 'users'], ['Aktif', String(data.stats.active), 'check'], ['Nonaktif', String(data.stats.disabled), 'shield'], ['Terpakai', fmtBytes(data.stats.used), 'drive']] as [label, value, icon] (label)}
-				<div class="{card} flex items-center gap-4 px-5 py-4">
-					<span class="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent"><Icon name={icon} class="size-5" /></span>
-					<div class="min-w-0"><p class="truncate text-2xl leading-7">{value}</p><p class="truncate text-xs text-zinc-500">{label}</p></div>
-				</div>
-			{/each}
-		</div>
-
-		<div class="grid shrink-0 gap-3 p-4 pt-1 md:px-6 md:pb-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-stretch">
+		<div class="grid shrink-0 gap-3 p-4 md:p-6 {stalwart && data.spamGlobal ? 'xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start' : ''}">
 			<div class="flex min-w-0 flex-col gap-3">
 			{#if tab === 'akun'}
 				<section class="{card} flex min-w-0 flex-col overflow-hidden">
 					<div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 p-3"><p class="px-1 text-sm font-medium">Semua akun</p>
 						
 						<div class="flex rounded-full bg-zinc-100 p-0.5 text-sm" role="group" aria-label="Filter status">
-							{#each [['semua', 'Semua'], ['aktif', 'Aktif'], ['nonaktif', 'Nonaktif']] as [k, l] (k)}
-								<button type="button" onclick={() => (filter = k as typeof filter)} class="h-9 rounded-full px-4 {filter === k ? 'bg-white shadow-sm' : 'text-zinc-600'}">{l}</button>
+							{#each [['semua', 'Semua', data.stats.total], ['aktif', 'Aktif', data.stats.active], ['nonaktif', 'Nonaktif', data.stats.disabled]] as [k, l, n] (k)}
+								<button type="button" onclick={() => (filter = k as typeof filter)} class="h-9 rounded-full px-4 {filter === k ? 'bg-white shadow-sm' : 'text-zinc-600'}">{l} <span class="text-xs text-zinc-500">{n}</span></button>
 							{/each}
 						</div>
 					</div>
@@ -207,36 +197,9 @@
 				</section>
 			{/if}
 
-			{#if tab === 'akun'}
-				<section class="{card} p-5 xl:flex-1">
-					<div class="mb-3 flex items-center justify-between gap-3">
-						<h2 class="text-sm font-medium">Ringkasan alias</h2>
-						<button type="button" onclick={() => (addingAlias = true)} class="flex h-9 items-center gap-1.5 rounded-full border border-zinc-300 px-4 text-sm hover:bg-zinc-50"><Icon name="plus" class="size-4" /> Tambah alias</button>
-					</div>
-					{#if data.aliases.length}
-						<ul class="divide-y divide-zinc-100 text-sm">
-							{#each data.aliases.slice(0, 5) as a (a.email)}<li class="flex items-center justify-between gap-4 py-2"><span class="truncate font-medium">{a.email}</span><span class="truncate text-zinc-600">&rarr; {a.destination.join(', ')}</span></li>{/each}
-						</ul>
-						{#if data.aliases.length > 5}<button type="button" class="mt-2 text-sm text-accent" onclick={() => (tab = 'alias')}>Lihat semua {data.aliases.length} alias</button>{/if}
-					{:else}
-						<p class="text-sm text-zinc-500">Belum ada alias. Alias meneruskan email dari alamat tambahan ke kotak surat yang sudah ada.</p>
-					{/if}
-				</section>
-			{/if}
 			</div>
 
-			<aside class="flex min-w-0 flex-col gap-3">
-				<section class="{card} p-5">
-					<h2 class="mb-3 shrink-0 text-sm font-medium">Penyimpanan per akun</h2>
-					<ul class="space-y-3">
-						{#each [...data.users].sort((a, b) => b.used - a.used) as u (u.email)}
-							<li>
-								<div class="flex justify-between gap-2 text-xs"><span class="truncate">{u.email.split('@')[0]}</span><span class="shrink-0 text-zinc-500">{fmtBytes(u.used)}</span></div>
-								<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-200"><div class="h-full rounded-full bg-accent" style="width: {Math.max(2, (u.used / maxUsed) * 100)}%"></div></div>
-							</li>
-						{/each}
-					</ul>
-				</section>
+			{#if stalwart && data.spamGlobal}<aside class="flex min-w-0 flex-col gap-3">
 				{#if stalwart && data.spamGlobal}
 					<section class="{card} p-5">
 						<h2 class="mb-3 text-sm font-medium">Filter spam</h2>
@@ -250,15 +213,7 @@
 						</form>
 					</section>
 				{/if}
-				<section class="{card} p-5 text-sm xl:flex-1 text-zinc-600">
-					<h2 class="mb-2 text-sm font-medium text-ink">Catatan</h2>
-					<ul class="list-disc space-y-1.5 pl-4 text-xs">
-						<li>Akun nonaktif tidak bisa masuk, tetapi email yang datang tetap diterima.</li>
-						<li>Akun admin tidak bisa diubah dari sini.</li>
-						<li>Mematikan IMAP juga menutup akses ke aplikasi ini untuk akun itu.</li>
-					</ul>
-				</section>
-			</aside>
+			</aside>{/if}
 		</div>
 	{/if}
 </div>
@@ -386,7 +341,6 @@
 						<label class="block text-sm"><span class="mb-1 block text-zinc-600">Nama</span><input name="nama" value={u.name} class={input} /></label>
 						<label class="block text-sm"><span class="mb-1 block text-zinc-600">Catatan</span><input name="komentar" value={u.comment} class={input} /></label>
 						<QuotaSlider bytes={u.quota} />
-						<p class="text-xs text-zinc-500">Terpakai {fmtBytes(u.used)}{u.quota ? ` dari ${fmtBytes(u.quota)}` : ' (Tanpa batas)'}</p>
 						<button class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white">Simpan</button>
 					</form>
 				{:else if section === 'keamanan'}

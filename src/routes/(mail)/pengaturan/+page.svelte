@@ -1,20 +1,35 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
-	import { fmtBytes } from '#lib/format';
 	let { data, form } = $props();
 	const s = $derived(data.settings);
 	const res = $derived(form as { ok?: string; error?: string; form?: string } | null);
-	const mine = (n: 'penerusan' | 'balasan') => (res && res.form === n ? res : null);
-	const pwRes = $derived(res && res.form !== 'penerusan' && res.form !== 'balasan' ? res : null);
+	const mine = (n: 'penerusan' | 'balasan' | 'label') => (res && res.form === n ? res : null);
+	const pwRes = $derived(res && res.form !== 'penerusan' && res.form !== 'balasan' && res.form !== 'label' ? res : null);
 
-	const tabs = $derived(
-		data.wajib
-			? ([['akun', 'Akun dan keamanan']] as const)
-			: ([['umum', 'Umum'], ['akun', 'Akun dan keamanan'], ['penerusan', 'Penerusan'], ['balasan', 'Balasan otomatis']] as const)
-	);
-	// svelte-ignore state_referenced_locally
-	let tab = $state<'umum' | 'akun' | 'penerusan' | 'balasan'>(data.wajib ? 'akun' : 'umum');
+	type Tab = 'akun' | 'label' | 'penerusan' | 'balasan';
+	const tabs = $derived.by((): [Tab, string][] => {
+		if (data.wajib) return [['akun', 'Akun dan keamanan']];
+		const t: [Tab, string][] = [['akun', 'Akun dan keamanan']];
+		if (data.labelsOn) t.push(['label', 'Label']);
+		t.push(['penerusan', 'Penerusan'], ['balasan', 'Balasan otomatis']);
+		return t;
+	});
+	let tab = $state<Tab>('akun');
+
+	// One modal per label action: create, edit, delete.
+	type LabelModal = { mode: 'baru' } | { mode: 'ubah'; name: string; from: string; subject: string } | { mode: 'hapus'; name: string };
+	let lm = $state<LabelModal | null>(null);
+	let lbusy = $state(false);
+	const labelEnh = () => {
+		lbusy = true;
+		return async ({ update, result }: { update: (o?: { reset?: boolean }) => Promise<void>; result: { type: string } }) => {
+			await update({ reset: false });
+			lbusy = false;
+			if (result.type === 'success') lm = null;
+		};
+	};
+	const rule = (l: { from: string[]; subject: string[] }) => [l.from.length ? `Dari ${l.from.join(', ')}` : '', l.subject.length ? `Subjek: ${l.subject.join(', ')}` : ''].filter(Boolean).join('  \u00b7  ');
 	let dirty = $state(false);
 	let busy = $state(false);
 	// svelte-ignore state_referenced_locally
@@ -54,25 +69,11 @@
 	{/if}
 
 	<div class="flex-1 px-4 pb-8 md:px-8">
-		{#if tab === 'umum'}
-			<div class={row}>
-				<div class={lab}>Alamat email<p class={help}>Alamat yang Anda pakai untuk masuk</p></div>
-				<div class="text-sm">{data.user.email}{#if data.user.isAdmin} <span class="ml-2 rounded bg-accent-soft px-1.5 py-px text-[10px] font-medium text-accent">Admin</span>{/if}</div>
-			</div>
+		{#if tab === 'akun'}
 			<div class={row}>
 				<div class={lab}>Nama tampilan<p class={help}>Hanya admin yang bisa mengubahnya</p></div>
-				<div class="text-sm">{s?.name || data.user.email.split('@')[0]}</div>
+				<div class="text-sm">{s?.name || data.user.email.split('@')[0]}{#if data.user.isAdmin} <span class="ml-2 rounded bg-accent-soft px-1.5 py-px text-[10px] font-medium text-accent">Admin</span>{/if}</div>
 			</div>
-			<div class={row}>
-				<div class={lab}>Penyimpanan<p class={help}>Ruang yang terpakai oleh semua folder</p></div>
-				{#if s}
-					<div class="max-w-2xl">
-						<div class="h-2 overflow-hidden rounded-full bg-zinc-200"><div class="h-full rounded-full {s.quota && s.used / s.quota >= 0.9 ? 'bg-red-600' : 'bg-accent'}" style="width: {s.quota ? Math.min(100, (s.used / s.quota) * 100) : 3}%"></div></div>
-						<p class="mt-2 text-sm text-zinc-600">{fmtBytes(s.used)} {s.quota ? `dari ${fmtBytes(s.quota)}` : 'terpakai (Tanpa batas)'}</p>
-					</div>
-				{:else}<div class="text-sm text-zinc-500">Tidak tersedia</div>{/if}
-			</div>
-		{:else if tab === 'akun'}
 			<form method="POST" action="?/sandi" use:enhance={enh} oninput={() => (dirty = true)}>
 				{#if pwRes?.ok}<p role="status" class="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{pwRes.ok}</p>{/if}
 				{#if pwRes?.error}<p role="alert" class="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{pwRes.error}</p>{/if}
@@ -81,6 +82,33 @@
 				<div class={row}><label for="p2" class={lab}>Ulangi password baru</label><div><input id="p2" name="konfirmasi" type="password" autocomplete="new-password" required class={input} /></div></div>
 				{@render buttons()}
 			</form>
+		{:else if tab === 'label' && data.labelsOn}
+			<div class="flex flex-wrap items-center justify-between gap-3 py-5">
+				<p class="max-w-xl text-sm text-zinc-600">Email yang cocok dengan aturan masuk ke label, bukan ke Kotak Masuk.</p>
+				<button type="button" onclick={() => (lm = { mode: 'baru' })} class="flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-sm font-medium text-white hover:bg-[#0a4bb5]"><Icon name="plus" class="size-4" /> Label baru</button>
+			</div>
+			{#if mine('label')?.ok}<p role="status" class="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{mine('label')?.ok}</p>{/if}
+			{#if mine('label')?.error && !lm}<p role="alert" class="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('label')?.error}</p>{/if}
+			{#if data.labels.length}
+				<ul class="max-w-3xl divide-y divide-zinc-200/70 border-y border-zinc-200/70">
+					{#each data.labels as l (l.name)}
+						<li class="flex items-center gap-3 py-3">
+							<span class="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent"><Icon name="label" class="size-5" /></span>
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-sm font-medium">{l.name}</p>
+								<p class="truncate text-xs text-zinc-500">{rule(l)}</p>
+							</div>
+							<button type="button" class="grid size-10 shrink-0 place-items-center rounded-full text-zinc-600 hover:bg-zinc-100" aria-label="Ubah label {l.name}" title="Ubah" onclick={() => (lm = { mode: 'ubah', name: l.name, from: l.from.join(', '), subject: l.subject.join(', ') })}><Icon name="edit" class="size-4" /></button>
+							<button type="button" class="grid size-10 shrink-0 place-items-center rounded-full text-red-700 hover:bg-red-500/15" aria-label="Hapus label {l.name}" title="Hapus" onclick={() => (lm = { mode: 'hapus', name: l.name })}><Icon name="sampah" class="size-4" /></button>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<div class="grid max-w-3xl place-items-center gap-2 rounded-2xl border border-dashed border-zinc-300 px-6 py-14 text-center text-zinc-500">
+					<Icon name="label" class="size-12 text-zinc-300" />
+					<p class="text-sm">Belum ada label.</p>
+				</div>
+			{/if}
 		{:else if tab === 'penerusan' && s}
 			<form method="POST" action="?/penerusan" use:enhance={enh} oninput={() => (dirty = true)} onreset={() => { fwdOn = s.fwdOn; dirty = false; }}>
 				{#if mine('penerusan')?.ok}<p role="status" class="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{mine('penerusan')?.ok}</p>{/if}
@@ -131,3 +159,45 @@
 		<button type="reset" disabled={!dirty || busy} class="h-10 rounded-full border border-zinc-300 px-6 text-sm hover:bg-zinc-50 disabled:opacity-50">Batal</button>
 	</div>
 {/snippet}
+
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape') lm = null; }} />
+
+{#if lm && lm.mode !== 'hapus'}
+	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (lm = null)}>
+		<form method="POST" action={lm.mode === 'baru' ? '?/labelBaru' : '?/labelUbah'} use:enhance={labelEnh} class="grid max-h-[90dvh] w-full max-w-lg gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onclick={(e) => e.stopPropagation()}>
+			{#if lm.mode === 'ubah'}<input type="hidden" name="lama" value={lm.name} />{/if}
+			<div>
+				<h2 class="text-lg">{lm.mode === 'baru' ? 'Label baru' : 'Ubah label'}</h2>
+				<p class="mt-0.5 text-sm text-zinc-600">Isi nama dan minimal satu aturan.</p>
+			</div>
+			{#if mine('label')?.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('label')?.error}</p>{/if}
+			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Nama label</span><input name="nama" required maxlength="40" autocomplete="off" value={lm.mode === 'ubah' ? lm.name : ''} placeholder="Promo" class="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25" /></label>
+			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Email dari</span><input name="dari" autocomplete="off" autocapitalize="none" spellcheck="false" value={lm.mode === 'ubah' ? lm.from : ''} placeholder="promo@toko.com, @tokopedia.com" class="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25" /><span class="mt-1 block text-xs text-zinc-500">Alamat email, atau domain diawali @. Pisahkan dengan koma.</span></label>
+			<label class="block text-sm"><span class="mb-1 block text-zinc-600">Subjek mengandung</span><input name="subjek" autocomplete="off" value={lm.mode === 'ubah' ? lm.subject : ''} placeholder="diskon, voucher" class="h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/25" /><span class="mt-1 block text-xs text-zinc-500">Kata atau frasa. Pisahkan dengan koma.</span></label>
+			<label class="flex items-start gap-3 text-sm"><input type="checkbox" name="terapkan" class="mt-0.5 size-4 accent-accent" /><span>Pindahkan juga email yang sudah ada di Kotak Masuk</span></label>
+			<div class="flex justify-end gap-2">
+				<button type="button" onclick={() => (lm = null)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button>
+				<button disabled={lbusy} class="h-10 rounded-full bg-accent px-6 text-sm font-medium text-white disabled:opacity-60">{lbusy ? 'Menyimpan...' : 'Simpan'}</button>
+			</div>
+		</form>
+	</div>
+{/if}
+
+{#if lm && lm.mode === 'hapus'}
+	<div class="fixed inset-0 z-50 grid place-items-center bg-black/30 p-4" role="presentation" onclick={() => (lm = null)}>
+		<form method="POST" action="?/labelHapus" use:enhance={labelEnh} class="grid max-h-[90dvh] w-full max-w-md gap-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" onclick={(e) => e.stopPropagation()}>
+			<input type="hidden" name="lama" value={lm.name} />
+			<div>
+				<h2 class="text-lg">Hapus label</h2>
+				<p class="mt-0.5 text-sm break-words text-zinc-600">{lm.name}</p>
+			</div>
+			<p class="text-sm text-zinc-600">Email baru masuk ke Kotak Masuk lagi.</p>
+			<label class="flex items-start gap-3 text-sm"><input type="checkbox" name="pindah" checked class="mt-0.5 size-4 accent-accent" /><span>Pindahkan email di label ini ke Kotak Masuk<span class="block text-xs text-zinc-500">Jika tidak dicentang, email di label ikut terhapus.</span></span></label>
+			{#if mine('label')?.error}<p role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{mine('label')?.error}</p>{/if}
+			<div class="flex justify-end gap-2">
+				<button type="button" onclick={() => (lm = null)} class="h-10 rounded-full px-5 text-sm hover:bg-zinc-100">Batal</button>
+				<button disabled={lbusy} class="h-10 rounded-full bg-red-700 px-6 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-60">{lbusy ? 'Menghapus...' : 'Hapus'}</button>
+			</div>
+		</form>
+	</div>
+{/if}

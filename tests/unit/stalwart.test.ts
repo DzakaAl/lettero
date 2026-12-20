@@ -321,3 +321,67 @@ describe('kelola actions on the stalwart backend', () => {
 		expect((await be.getUser('budi@example.com'))!.change_pw_next_login).toBe(false);
 	});
 });
+
+describe('labels share the one active script with forwarding', () => {
+	const promo = { name: 'Promo', from: ['@tokopedia.com'], subject: ['diskon'] };
+
+	it('setLabels uploads and activates the script with the rule; saving twice gives the same script', async () => {
+		await be.setLabels('budi@example.com', [promo]);
+		expect(scripts.u1).toHaveLength(1);
+		expect(scripts.u1[0]).toMatchObject({ name: 'lettero-forward', isActive: true });
+		expect(scripts.u1[0].blob).toContain('fileinto "Promo";');
+		expect(scripts.u1[0].blob).toContain('address :domain :is "from" "tokopedia.com"');
+		const first = scripts.u1[0].blob;
+		await be.setLabels('budi@example.com', [promo]);
+		expect(scripts.u1).toHaveLength(1);
+		expect(scripts.u1[0].blob).toBe(first);
+		expect(await be.getLabels('BUDI@example.com')).toEqual([promo]);
+		expect(await be.getLabels('sari@example.com')).toEqual([]);
+	});
+
+	it('a user with forward and labels gets one combined script, and forward changes keep the labels', async () => {
+		await be.updateUser('budi@example.com', { forward_enabled: true, forward_destination: ['a@x.com'], forward_keep: true });
+		await be.setLabels('budi@example.com', [promo]);
+		expect(scripts.u1).toHaveLength(1);
+		expect(scripts.u1[0].blob).toContain('redirect :copy "a@x.com";');
+		expect(scripts.u1[0].blob).toContain('fileinto "Promo";');
+		await be.updateUser('budi@example.com', { forward_enabled: false, forward_destination: ['a@x.com'], forward_keep: true });
+		expect(scripts.u1).toHaveLength(1);
+		expect(scripts.u1[0].blob).not.toContain('redirect');
+		expect(scripts.u1[0].blob).toContain('fileinto "Promo";');
+		await be.updateUser('budi@example.com', { forward_enabled: true, forward_destination: ['b@y.com'], forward_keep: true });
+		expect(scripts.u1[0].blob).toContain('redirect :copy "b@y.com";');
+		expect(scripts.u1[0].blob).toContain('fileinto "Promo";');
+	});
+
+	it('legacy account with only a forward script is unchanged when there are no labels; removing everything removes the script', async () => {
+		await be.updateUser('budi@example.com', { forward_enabled: true, forward_destination: ['a@x.com'], forward_keep: true });
+		expect(scripts.u1[0].blob).toBe(forwardScript(['a@x.com'], true));
+		await be.setLabels('budi@example.com', []);
+		expect(scripts.u1[0].blob).toBe(forwardScript(['a@x.com'], true));
+		await be.updateUser('budi@example.com', { forward_enabled: false, forward_destination: [], forward_keep: true });
+		expect(scripts.u1).toHaveLength(0);
+		await be.setLabels('budi@example.com', [promo]);
+		expect(scripts.u1).toHaveLength(1);
+		await be.setLabels('budi@example.com', []);
+		expect(scripts.u1).toHaveLength(0);
+		expect(await be.getLabels('budi@example.com')).toEqual([]);
+	});
+
+	it('labels are stored per account and removed with the account; Mailu has none and refuses to set', async () => {
+		await be.setLabels('budi@example.com', [promo]);
+		expect(JSON.parse(await readFile(join(dir, 'labels.json'), 'utf8'))).toEqual({ 'budi@example.com': [promo] });
+		await be.deleteUser('budi@example.com');
+		expect(JSON.parse(await readFile(join(dir, 'labels.json'), 'utf8'))).toEqual({});
+		setConfigForTest(cfg('mailu'));
+		expect(await be.getLabels('budi@example.com')).toEqual([]);
+	});
+
+	it('Stalwart refusing the script leaves the stored labels untouched', async () => {
+		await be.setLabels('budi@example.com', [promo]);
+		down = true;
+		await expect(be.setLabels('budi@example.com', [])).rejects.toBeInstanceOf(be.MailuUnavailable);
+		down = false;
+		expect(await be.getLabels('budi@example.com')).toEqual([promo]);
+	});
+});
