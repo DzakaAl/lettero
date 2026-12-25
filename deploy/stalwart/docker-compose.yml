@@ -15,6 +15,7 @@ services:
       - ./etc:/etc/stalwart
       - ./data:/var/lib/stalwart
       - ./tls:/etc/stalwart/tls:ro   # fullchain.pem + privkey.pem copied here by the certbot deploy hook
+    dns: [1.1.1.1, 8.8.8.8]   # Stalwart validates DNSSEC; a systemd-resolved host strips the signatures and MX lookups fail
     mem_limit: 512m
     logging:            # keep docker logs small: 3 files of 10 MB
       driver: json-file
