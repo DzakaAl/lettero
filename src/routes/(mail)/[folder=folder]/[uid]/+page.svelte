@@ -15,31 +15,61 @@
 	let inline = $state<'balas' | 'semua' | 'teruskan' | null>(null);
 	let starred = $derived(m.flagged);
 	const addr = (a: { name: string; address: string }) => (a.name ? `${a.name} <${a.address}>` : a.address);
+	// BASE comes before the mail's own CSS so the mail wins. ROOT/BODY are inline and !important, which no mail rule can
+	// outrank: the iframe is sized from the content, so the page itself must never take its height from the iframe.
+	const BASE = 'body{font:14px/1.5 Arial,Helvetica,sans-serif;color:#222;margin:12px;overflow-wrap:break-word}img:not(table img){max-width:100%;height:auto}.blocked-img{display:inline-block;box-sizing:border-box;max-width:100%;overflow:hidden;vertical-align:middle;background:#f1f3f4;color:#5f6368;font-size:12px;line-height:1.3;padding:4px 8px;border-radius:4px}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:12px;color:#555}';
+	const AUTO = 'height:auto!important;min-height:0!important;max-height:none!important;width:auto!important;min-width:0!important;max-width:none!important;display:block!important;float:none!important;';
+	const ROOT = AUTO + 'margin:0!important;padding:0!important;border:0!important;overflow-x:auto!important;overflow-y:hidden!important';
+	const BODY = AUTO + 'overflow:visible!important';
 	const doc = $derived(
 		m.html
-			? `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>html,body{overflow-x:hidden}body{font:14px/1.6 system-ui,sans-serif;color:#1f1f1f;margin:12px;overflow-wrap:anywhere}img,table{max-width:100%!important;height:auto}.blocked-img{display:inline-block;background:#f1f3f4;color:#80868b;font-size:12px;line-height:1.3;padding:8px 12px;border-radius:4px;margin:2px 0}blockquote{border-left:3px solid #ccc;margin-left:0;padding-left:12px;color:#555}</style></head><body>${m.html}</body></html>`
+			? `<!doctype html><html style="${ROOT}"><head><meta charset="utf-8"><base target="_blank"><style>${BASE}</style></head><body style="${BODY}">${m.html}</body></html>`
 			: ''
 	);
 	let frame = $state<HTMLIFrameElement>();
+	let scroller = $state<HTMLDivElement>();
 	let frameH = $state(120);
+	let measured = 0; // pane width at the last measurement
 	// srcdoc iframe with allow-same-origin but NO allow-scripts: no script can run inside, the parent only measures.
 	function fit() {
 		const d = frame?.contentDocument;
-		if (d?.documentElement) frameH = Math.max(80, Math.ceil(d.documentElement.getBoundingClientRect().height));
+		if (!frame || !d?.body) return;
+		const top = scroller?.scrollTop ?? 0;
+		measured = frame.clientWidth;
+		// Collapsed while measuring: scrollHeight is then the content's full height, overflowing parts included.
+		frame.style.height = '0px';
+		// Mail wider than the pane (fixed-width newsletters on a phone): shrink it to fit, like the Gmail app.
+		d.body.style.zoom = '1';
+		const wide = d.documentElement.scrollWidth;
+		if (wide > measured + 1) d.body.style.zoom = String(Math.max(0.5, measured / wide));
+		const bar = d.documentElement.scrollWidth > measured + 1 ? 16 : 0; // still too wide: leave space for the scrollbar
+		frameH = Math.max(80, Math.ceil(d.documentElement.scrollHeight) + bar);
+		frame.style.height = `${frameH}px`;
+		if (scroller) scroller.scrollTop = top;
 	}
 	$effect(() => {
 		// no inline onload attribute: the CSP forbids inline handlers
 		const f = frame;
 		if (!f) return;
 		f.addEventListener('load', fit);
-		fit();
-		return () => f.removeEventListener('load', fit);
+		// Width changes come from the window and from collapsing the sidebar.
+		// Next frame: fit() resizes the observed iframe, which must not happen inside the observer callback.
+		let raf = 0;
+		const ro = new ResizeObserver(() => {
+			cancelAnimationFrame(raf);
+			raf = requestAnimationFrame(() => {
+				if (f.clientWidth !== measured) fit();
+			});
+		});
+		ro.observe(f);
+		return () => {
+			f.removeEventListener('load', fit);
+			ro.disconnect();
+			cancelAnimationFrame(raf);
+		};
 	});
 	onMount(() => {
 		if (data.wasUnread) invalidateAll();
-		const f = () => fit();
-		window.addEventListener('resize', f);
-		return () => window.removeEventListener('resize', f);
 	});
 	function reply(e: MouseEvent, mode: 'balas' | 'semua' | 'teruskan') {
 		if (window.innerWidth >= 1024) {
@@ -109,7 +139,8 @@
 
 <svelte:window onclick={() => { moveMenu = false; moreMenu = false; }} />
 
-<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+<!-- Stable gutter: the pane keeps its width while fit() collapses the iframe and the scrollbar goes away -->
+<div bind:this={scroller} class="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
 	<div class="px-4 pt-4 md:px-6">
 		<div class="flex items-start gap-3">
 			<h1 class="min-w-0 flex-1 text-[22px] leading-8 font-normal break-words">{m.subject}</h1>
@@ -152,7 +183,7 @@
 	<!-- Body: iframe sized to its content, the reader pane scrolls -->
 	<div class="mt-3 px-4 md:pr-6 md:pl-[76px]">
 		{#if m.html}
-			<iframe bind:this={frame} title="Isi email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc={doc} scrolling="no" style="height: {frameH}px" class="block w-full rounded-lg bg-white"></iframe>
+			<iframe bind:this={frame} title="Isi email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc={doc} style="height: {frameH}px" class="block w-full rounded-lg bg-white"></iframe>
 		{:else}
 			<pre class="font-sans text-sm leading-relaxed break-words whitespace-pre-wrap">{m.text || '(kosong)'}</pre>
 		{/if}
