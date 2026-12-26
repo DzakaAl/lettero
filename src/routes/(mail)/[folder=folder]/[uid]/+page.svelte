@@ -5,6 +5,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Composer from '#lib/components/Composer.svelte';
 	import { fmtBytes } from '#lib/format';
+	import { printMessage } from '#lib/print';
 
 	let { data } = $props();
 	const m = $derived(data.msg);
@@ -71,6 +72,17 @@
 	onMount(() => {
 		if (data.wasUnread) invalidateAll();
 	});
+	function print() {
+		const list = (a: typeof m.to) => a.map(addr).join(', ');
+		const rows: [string, string][] = [['Dari', addr(m.from)], ['Kepada', list(m.to)], ['Cc', list(m.cc)], ['Tanggal', m.date], ['Lampiran', m.attachments.map((a) => a.filename).join(', ')]];
+		printMessage({ subject: m.subject, rows, html: m.html, text: m.text || '(kosong)' }, BASE);
+	}
+	function onkeydown(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
+			e.preventDefault();
+			print();
+		}
+	}
 	function reply(e: MouseEvent, mode: 'balas' | 'semua' | 'teruskan') {
 		if (window.innerWidth >= 1024) {
 			e.preventDefault();
@@ -137,7 +149,7 @@
 	</span>
 </form>
 
-<svelte:window onclick={() => { moveMenu = false; moreMenu = false; }} />
+<svelte:window {onkeydown} onclick={() => { moveMenu = false; moreMenu = false; }} />
 
 <!-- Stable gutter: the pane keeps its width while fit() collapses the iframe and the scrollbar goes away -->
 <div bind:this={scroller} class="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
@@ -145,7 +157,7 @@
 		<div class="flex items-start gap-3">
 			<h1 class="min-w-0 flex-1 text-[22px] leading-8 font-normal break-words">{m.subject}</h1>
 			<span class="mt-1.5 shrink-0 rounded bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600">{data.folderLabel}</span>
-			<button type="button" class="{ib} -mt-0.5 hidden sm:grid" onclick={() => window.print()} aria-label="Cetak" title="Cetak"><Icon name="print" class="size-5" /></button>
+			<button type="button" class="{ib} -mt-0.5 hidden sm:grid" onclick={print} aria-label="Cetak" title="Cetak"><Icon name="print" class="size-5" /></button>
 		</div>
 
 		<div class="mt-5 flex items-start gap-3">
@@ -213,7 +225,7 @@
 		{/if}
 	</div>
 	{#if !inline}
-		<div class="px-4 pb-6 md:pr-6 md:pl-[76px] max-md:sticky max-md:bottom-0 max-md:mt-auto max-md:z-10 max-md:border-t max-md:border-zinc-200 max-md:bg-white max-md:py-2.5 max-md:pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+		<div class="px-4 pb-6 md:pr-6 md:pl-[76px] max-md:sticky max-md:bottom-0 max-md:mt-auto max-md:z-10 max-md:border-t max-md:border-zinc-200 bg-white max-md:py-2.5 max-md:pb-[max(0.625rem,env(safe-area-inset-bottom))]">
 			<div class="flex gap-2 max-md:overflow-x-auto md:flex-wrap">
 				<a href="/tulis?balas={ref}" onclick={(e) => reply(e, 'balas')} class="{pill} shrink-0"><Icon name="reply" class="size-4" /> Balas</a>
 				{#if data.hasOthers}<a href="/tulis?semua={ref}" onclick={(e) => reply(e, 'semua')} class="{pill} shrink-0"><Icon name="reply" class="size-4" /> Balas semua</a>{/if}

@@ -68,6 +68,7 @@ html.dark body { background: #1b1c1f; color: #e3e3e3; }
 html.dark .bg-white { background-color: #202124; }
 html.dark .bg-\[\#f2f6fc\] { background-color: #26272b; }
 html.dark .bg-\[\#eaf1fb\] { background-color: #2d2f33; }
+@media (width < 48rem) { html.dark .max-md\:bg-\[\#eaf1fb\] { background-color: #2d2f33; } }
 html.dark .bg-\[\#c2e7ff\] { background-color: #004a77; color: #c2e7ff; }
 html.dark .text-\[\#001d35\] { color: #c2e7ff; }
 html.dark .bg-accent { color: #062e6f; }
